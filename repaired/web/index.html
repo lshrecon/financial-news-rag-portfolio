@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>ETF Lens · 뉴스와 가격 분석</title>
+<link rel="icon" href="data:,">
+<style>/* STYLE */</style>
+</head>
+<body>
+<header class="topbar">
+ <div class="wrap bar">
+  <button class="brand" id="home" title="처음 예시로 돌아가기" aria-label="ETF Lens 처음 예시">
+   <svg viewBox="0 0 38 38" width="34" height="34" fill="none" aria-hidden="true"><rect width="38" height="38" rx="11" fill="#006b59"/><path d="M8 26V18L14 14V26Z" fill="#90e6b8"/><path d="M16.2 26V14.5L22.2 10V26Z" fill="#fff"/><path d="M24.5 26V10.5L30 7V26Z" fill="#50d19d"/></svg>
+   <span>ETF <b>Lens</b></span>
+  </button>
+  <div class="grow"></div>
+  <button class="nav" id="history" data-icon="clock">분석 기록</button>
+  <span class="rule"></span>
+  <button class="nav" id="guide" data-icon="help">사용 방법</button>
+ </div>
+</header>
+<main class="wrap">
+ <div id="synthetic" hidden style="margin-top:18px;padding:10px 14px;background:#e0f5ed;color:#075f50;border-radius:10px;font-size:14px;line-height:1.55"><strong>합성 데이터 데모</strong> · 실제 뉴스와 시세가 아닙니다. <span lang="ja">架空のニュースと価格を使用しています。</span></div>
+ <div class="heading">
+  <h1>뉴스로 보는 ETF</h1>
+  <button id="coverage" class="subtle" data-icon="database"></button>
+ </div>
+ <form id="search" class="search card">
+  <div class="entry">
+   <label class="magnify" data-icon="search" for="query" aria-label="질문 또는 검색어"></label>
+   <input id="query" type="search" maxlength="240" aria-label="분석할 뉴스 키워드와 ETF" placeholder="뉴스 키워드나 ETF를 입력하세요" autocomplete="off" required>
+   <button id="clear" class="square" title="입력 지우기" type="button" aria-label="입력 지우기" data-icon="close"></button>
+   <button type="submit" class="primary" id="go">분석하기<span data-icon="arrow"></span></button>
+  </div>
+  <div class="tools">
+   <label class="date" for="cutoff"><span data-icon="calendar"></span>뉴스 기준일<input type="date" id="cutoff" required aria-label="뉴스 기준일"></label>
+   <span class="rule"></span>
+   <div class="period"><span>뉴스 범위</span><div class="switch" id="scope" role="group" aria-label="뉴스 검색 기간"></div></div>
+   <span class="rule"></span>
+   <div class="period"><span>기사 이후</span><div class="switch" id="horizon" role="group" aria-label="기사 이후 거래일 수"></div></div>
+   <div class="grow"></div>
+   <button type="button" id="options" class="nav" data-icon="settings">분석 설정</button>
+  </div>
+ </form>
+ <div class="suggest" id="suggest"><button id="funds" type="button" data-icon="database">ETF 13종</button><span>질문 예시</span></div>
+ <div id="message" role="status" aria-live="polite" hidden></div>
+ <section id="output" aria-labelledby="outputTitle">
+  <div class="sectionHeading">
+   <h2 id="outputTitle">분석 결과</h2>
+   <span class="badge" id="badge"></span>
+   <div class="grow"></div>
+   <button class="nav outline" id="download" data-icon="download">보고서 저장</button>
+  </div>
+  <div id="original" hidden></div>
+  <div id="tickers" class="tabs"></div>
+  <div id="result"></div>
+  <p id="insight" hidden></p>
+  <div class="card sources" id="sources"></div>
+  <p id="disclaimer">미국 거래일의 수정 종가를 기준으로 비교해요. 뉴스와 가격 변동 사이의 인과관계는 확인되지 않았어요.</p>
+ </section>
+ <footer><span>ETF Lens</span><span id="foot"></span></footer>
+</main>
+<dialog id="dialog">
+ <div class="dialogTitle"><h2 id="modalTitle"></h2><button class="square" id="dismiss" aria-label="닫기" data-icon="close"></button></div>
+ <div id="modalBody"></div>
+</dialog>
+<noscript>이 페이지는 브라우저에서 자바스크립트를 켜야 실행할 수 있습니다.</noscript>
+<script type="application/json" id="archive"><!-- DATA --></script>
+<script>/* RATE_EVENTS */</script>
+<script>/* HISTORY_STATS */</script>
+<script>/* SEARCH */</script>
+<script>/* INSIGHTS */</script>
+<script>/* APP */</script>
+</body>
+</html>
