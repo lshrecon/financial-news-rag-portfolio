@@ -26,3 +26,26 @@ node_modules/
 *.pth
 .DS_Store
 Thumbs.db
+
+# Only the generated synthetic demo is distributable
+/data/
+/repaired/snapshots/
+/demo/synthetic/
+**/example/
+**/runs/
+**/logs/
+**/reports/
+/*.html
+*.html.tmp
+*.csv
+*.tsv
+*.jsonl
+*.parquet
+*.faiss
+*.pkl
+*.pickle
+*.zip
+*.pdf
+*.log
+.ipynb_checkpoints/
+.matplotlib-cache/

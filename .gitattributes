@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+demo/etf-lens.html linguist-generated=true
+legacy/** -text linguist-vendored=true

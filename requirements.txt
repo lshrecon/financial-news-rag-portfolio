@@ -1,0 +1,15 @@
+# Python 3.12, local LangGraph analysis and regression tests
+langchain-core==0.3.79
+langgraph==1.0.0
+langgraph-checkpoint==2.1.2
+langgraph-prebuilt==1.0.0
+matplotlib==3.10.3
+pandas==2.3.1
+pytz==2025.2
+rank-bm25==0.2.2
+requests==2.32.5
+typing-extensions==4.15.0
+tzdata==2025.2
+# Optional collectors (no requests during demo or test runs)
+python-dotenv==1.1.1
+yfinance==0.2.66
