@@ -1,6 +1,6 @@
 # ETF Lens | 뉴스와 ETF 가격 변동 비교
 
-[日本語](README.md) · [HTML 데모](demo/etf-lens.html) · [모바일 화면](demo/mobile.png) · [LangGraph 노트북](repaired/LangGraph.ipynb)
+[日本語](README.md) · [HTML 데모](demo/etf-lens.html) · [단계별 검증 기록](VALIDATION.ko.md) · [모바일 화면](demo/mobile.png) · [LangGraph 노트북](repaired/LangGraph.ipynb)
 
 “금리 인하가 발표된 날과 금리 인하 기대가 꺾인 날을 같은 사례로 세어도 될까?” 금융 뉴스를 검색하고, 어떤 기사를 기준으로 어느 기간의 가격을 비교했는지 직접 확인할 수 있도록 만든 개인 프로젝트입니다.
 

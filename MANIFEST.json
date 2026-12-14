@@ -1,13 +1,15 @@
 {
   "project": "ETF Lens",
-  "date": "2026-12-13",
+  "date": "2026-12-14",
   "kind": "public-source-and-synthetic-demo",
   "sha256": {
     ".gitattributes": "9f58b199fb34d9edaef6718fff823e00e763e65ba14930c8c12356449ba048b6",
     ".gitignore": "5d6502c2dfeb499bcc9225f764f4d2af259a7b3c91ee0fb560e4c15f99967df8",
     "DATA.md": "74fca4110b5092e427cd44e1cb41cc20e6b0a2e2b9fb65825eccf37db90f701c",
-    "README.ko.md": "22e4e3be51aeb62c4f881c1ea85909dbaa84382d8424ac7eac917c1313fd3386",
-    "README.md": "97ff779ba9450769c3f1a99c66e8ca03aee427c8f91132b361ef2a73464d3a65",
+    "README.ko.md": "2324515b637d01e2153e7c181d6b2763cd4fa76217e9ebd02990f871530fe4b5",
+    "README.md": "408313c006c0570f7bb349abbe6421fe7a247ac852cd06cbb3b65e60c740a9aa",
+    "VALIDATION.ko.md": "faff74c6f49f9eef4cdaccaa166ca1c751edf1dff82ef7f74b2f6e4f42bdd3e1",
+    "VALIDATION.md": "630c1379ab61137063abe1a249c39bd06697c754cfcd7bc52f8090ec56dd6690",
     "check.py": "1695ea53ffee62a46d937dea8b848984b7e31c85853bc4ef43065709f0183485",
     "demo/build.py": "278d7aee0a3b1e9eebb1cd446c6f318af625a0e3dc973c3473fe63397bd74803",
     "demo/desktop.png": "0c3b75ef42c885c6aa3c3f2b9ad268617de5d5f6da3fb9238d4cdde3885904d6",

@@ -1,6 +1,6 @@
 # ETF Lens | ニュースとETFの値動きを比較する
 
-[한국어](README.ko.md) · [デモ用HTML](demo/etf-lens.html) · [スマートフォンの画面](demo/mobile.png) · [LangGraphノートブック](repaired/LangGraph.ipynb)
+[한국어](README.ko.md) · [デモ用HTML](demo/etf-lens.html) · [開発段階ごとの検証記録](VALIDATION.md) · [スマートフォンの画面](demo/mobile.png) · [LangGraphノートブック](repaired/LangGraph.ipynb)
 
 「利下げが発表された日と、利下げへの期待が後退した日を、同じ事例として数えてよいのか」。金融ニュースの検索結果から、どの記事を基準に、どの期間の価格を比べたかを追えるようにした個人開発のツールです。
 
