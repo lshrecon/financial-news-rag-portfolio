@@ -8,6 +8,7 @@ are assumed to occur at 16:00 America/New_York; early closes are not modeled.
 from __future__ import annotations
 
 from datetime import date, datetime
+from functools import lru_cache
 import math
 import re
 
@@ -16,6 +17,26 @@ import pandas as pd
 
 def market_timestamp(value, *, market_tz="America/New_York"):
     """Keep real timestamps; explicitly interpret date-only values as day-end."""
+    # Only stable, bounded ISO dates/instants are reused. Relative expressions,
+    # datetime objects and ambiguous strings still follow pandas' normal path.
+    if isinstance(value, str) and isinstance(market_tz, str) and _ISO.fullmatch(value):
+        return _cached_timestamp(value, market_tz)
+    if isinstance(value, pd.Timestamp) and value.tzinfo is not None:
+        return value.tz_convert(market_tz)
+    return _parse_timestamp(value, market_tz)
+
+
+_ISO = re.compile(
+    r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2}))?"
+)
+
+
+@lru_cache(maxsize=32768)
+def _cached_timestamp(value, market_tz):
+    return _parse_timestamp(value, market_tz)
+
+
+def _parse_timestamp(value, market_tz):
     date_only = (
         isinstance(value, date) and not isinstance(value, datetime)
     ) or (isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is not None)

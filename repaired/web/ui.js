@@ -35,7 +35,7 @@ const firstDay=nyDay(data.news[0][0]);
 const lastNews=nyDay(data.news.at(-1)[0]);
 const lastDay=Object.values(data.prices).map(a=>a.at(-1)[0]).sort().at(-1);
 const nums = data.news.length.toLocaleString('ko-KR'), funds=Object.keys(data.profiles);
-const options=[['금리 인하 · QQQ','금리 인하 나스닥 QQQ ETF'],['국제 유가 · XLE','원유 국제 유가 XLE'],['금값 · GLD','금값 상승 GLD'],['반도체 · XLK','반도체 기술주 XLK']];
+const options=[['한 달 · QQQ 5거래일','최근 한 달 QQQ 뉴스 이후 5거래일 수익률은?'],['금리 인하 · QQQ','금리 인하 나스닥 QQQ ETF'],['국제 유가 · XLE','원유 국제 유가 XLE'],['금값 · GLD','금값 상승 GLD'],['반도체 · XLK','반도체 기술주 XLK']];
 let selection=0, horizon=3, span=22, priceDate=lastDay, mode='fast', task=0, lookbackDays=7;
 const periodText=p=>/오늘|금일/.test(p.question)?'오늘 · 한국 시간':p.lookbackDays?'최근 '+p.lookbackDays+'일':'전체 기간';
 let current = { example:true };
@@ -160,6 +160,7 @@ $('coverage').onclick=()=>{
 };
 $('guide').onclick=()=>{
  modal('사용 방법',`<h3>1. 질문이나 종목을 입력하세요</h3><p>“금리 인하 이후 QQQ는 어떻게 움직였어?”처럼 키워드와 티커를 함께 쓰면 종목을 좁힐 수 있어요. 예시를 누르면 바로 분석해요.</p>
+ <p>‘최근 한 달 QQQ 뉴스 이후 5거래일 수익률은?’처럼 물어보세요. ‘최근 일주일’은 7일, ‘최근 한 달’은 30일로 계산해요. 검색창 아래에서 적용될 검색어와 기간을 확인하세요. 질문을 쓴 뒤 버튼으로 기간을 바꾸면 직접 고른 값이 우선해요.</p>
  <h3>2. 기준일과 거래일 수를 정하세요</h3><p>뉴스 기준일은 뉴욕 시간으로 해당 날짜까지 기사를 검색한다는 뜻이에요. ‘오늘’은 기준일 마감 시각에 해당하는 한국 날짜를 가리켜요. 분석 설정에서 가격 관측 마감일도 조절할 수 있어요.</p>
  <h3>3. 최근 기사와 과거 사례를 구분하세요</h3><p>기준일을 포함해 최근 7일, 30일 또는 전체 기간을 선택해요. 최근 검색에서는 종목을 자세히 다루거나 기초자산과 밀접한 기사를 우선해요. 매수 순위 등에 코드만 등장하면 순위가 낮아질 수 있어요. 과거 유사 사례는 뉴스 범위 밖의 자료도 찾아요.</p>
  <p>기사 직전 종가부터 선택한 거래일 수만큼 지난 종가까지 비교해요. 뉴욕 16시 마감을 가정하며 조기 폐장이나 누락된 거래일을 보정하지 않아요.</p>
@@ -175,15 +176,17 @@ $('guide').onclick=()=>{
  <button class="primary" id="sample">최신 수록일로 QQQ 분석하기</button>`);
  $('sample').onclick=()=>{closeModal();reset()};
 };
+// Keep manual choices separate so a period in one question doesn't leak to the next.
+const preferred={lookbackDays:7,horizon:3};
 function setScope(n) {
  lookbackDays=n;
  $('scope').innerHTML=[7,30,0].map(i=>`<button type="button" class="${n===i?'selected':''}" aria-pressed="${n===i}" data-window="${i}">${i?'최근 '+i+'일':'전체'}</button>`).join('');
- $('scope').querySelectorAll('button').forEach(b=>b.onclick=()=>{setScope(+b.dataset.window);dirty()});
+ $('scope').querySelectorAll('button').forEach(b=>b.onclick=()=>{preferred.lookbackDays=+b.dataset.window;setScope(preferred.lookbackDays);dirty()});
 }
 function setHorizon(n) {
  horizon=n;
  $('horizon').innerHTML=[1,3,5,10].map(i=>`<button type="button" class="${n===i?'selected':''}" aria-pressed="${i===n}" aria-label="${i}거래일" data-days="${i}">${i}일</button>`).join('');
- $('horizon').querySelectorAll('button').forEach(b=>b.onclick=()=>{setHorizon(+b.dataset.days);dirty()});
+ $('horizon').querySelectorAll('button').forEach(b=>b.onclick=()=>{preferred.horizon=+b.dataset.days;setHorizon(preferred.horizon);dirty()});
 }
 function setMode(next){
  mode=next;
@@ -206,14 +209,43 @@ $('options').onclick=()=>{
 };
 $('suggest').insertAdjacentHTML('beforeend',options.map(([label],i)=>`<button data-example="${i}">${label}</button>`).join(''));
 $('suggest').querySelectorAll('[data-example]').forEach((btn,i)=>btn.onclick=()=>setQuestion(options[i][1]));
-function setQuestion(s){$('query').value=s;$('clear').hidden=false;$('search').requestSubmit()}
-$('clear').onclick=()=>{$('query').value='';$('query').focus();dirty()};
-$('query').oninput=dirty;
+function overrides(intent,p){
+ return (intent.lookbackDays!==null && intent.lookbackDays!==p.lookbackDays) ||
+        (intent.horizon!==null && intent.horizon!==p.horizon);
+}
+function searchParams(p){
+ const intent=window.parseIntent(p.question);
+ return overrides(intent,p)?{...p,question:intent.query}:p;
+}
+function previewIntent(edit=false){
+ const question=$('query').value.trim(), line=$('intent');
+ let intent,problem;
+ try{if(question)intent=window.parseIntent(question)}catch(e){problem=e.message}
+ if(edit){
+  const days=intent?.lookbackDays??preferred.lookbackDays, n=intent?.horizon??preferred.horizon;
+  if(lookbackDays!==days)setScope(days);
+  if(horizon!==n)setHorizon(n);
+ }
+ line.className=problem?'error':'';
+ line.hidden=!problem && (!intent || (intent.query===question && intent.lookbackDays===null && intent.horizon===null));
+ if(problem){line.textContent=problem;return false}
+ if(!line.hidden){
+  const values={question,lookbackDays,horizon};
+  line.textContent='검색어  '+intent.query+'  ·  뉴스 '+periodText(values)+'  ·  기사 이후 '+horizon+'거래일'+
+    (overrides(intent,values)?'  ·  직접 선택한 기간 적용':'');
+ }
+ return true;
+}
+function editQuestion(){showMessage('');dirty(true)}
+function setQuestion(s){$('query').value=s;editQuestion();$('search').requestSubmit()}
+$('clear').onclick=()=>{$('query').value='';$('query').focus();editQuestion()};
+$('query').oninput=editQuestion;
 $('cutoff').oninput=()=>{
  if($('cutoff').value>priceDate && $('cutoff').value<=lastNews)priceDate=$('cutoff').value;
  dirty();
 };
-function dirty(){
+function dirty(edit=false){
+ previewIntent(edit);
  $('query').setCustomValidity('');
  $('clear').hidden=!$('query').value;
  $('original').hidden=false;
@@ -228,6 +260,7 @@ function controls(params){
  $('query').value=params.question;$('clear').hidden=false;$('cutoff').value=params.newsDate;
  setScope(params.lookbackDays??0);setHorizon(params.horizon);priceDate=params.priceDate;setMode(connected?params.mode:'fast');
  $('query').setCustomValidity('');$('original').hidden=true;
+ previewIntent();
 }
 function busy(value){
  $('search').querySelectorAll('input,button').forEach(el=>el.disabled=value);
@@ -238,6 +271,8 @@ $('search').onsubmit=async e=>{
  e.preventDefault();
  const params={question:$('query').value.trim(),newsDate:$('cutoff').value,priceDate,horizon,mode,lookbackDays};
  if(!params.question){$('query').setCustomValidity('질문이나 검색어를 입력해 주세요.');$('query').reportValidity();return}
+ if(!previewIntent()){$('query').focus();return}
+ const request=searchParams(params);
  if(params.newsDate>params.priceDate){showMessage('뉴스 기준일이 가격 관측 마감일보다 늦어요. 분석 설정에서 가격 마감일을 바꿔 주세요.',true);dirty();return}
  const id=++task;
  dirty();
@@ -245,25 +280,47 @@ $('search').onsubmit=async e=>{
  showMessage(mode==='bge'?'PC에서 BGE 모델로 기사 순위를 매기고 있어요. 처음에는 1~3분 정도 걸릴 수 있어요.':'저장된 기사와 종가를 비교하고 있어요.');
  try{
   let result;
-  await new Promise(r=>setTimeout(r,40));
+  // Yield once so the UI can update without a fixed delay on cache hits.
+  await new Promise(r=>setTimeout(r,0));
   if(connected && mode!=='fast'){
-   const response=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...params,version:data.version,mode:mode==='graph'?'fast':'bge'})});
+   const response=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,version:data.version,mode:mode==='graph'?'fast':'bge'})});
    const payload=await response.json();
    if(!response.ok)throw Error(payload.error||'분석을 완료하지 못했어요.');
    result={...payload,mode};
-  }else result=window.searchArchive(data,params);
+  }else result=window.searchArchive(data,request);
   if(id!==task)return;
   present({params,result});
-  recent.unshift(current);recent=recent.slice(0,12);
+  const key=JSON.stringify(params);
+  recent=[current,...recent.filter(view=>JSON.stringify(view.params)!==key)].slice(0,12);
   showMessage('');
  }catch(err){
   dirty();showMessage(connected&&err instanceof TypeError?'PC 분석 서버와 연결이 끊겼어요. Python 서버를 다시 시작해 주세요.':err.message||'분석 중 문제가 생겼어요.',true)
  }finally{if(id===task)busy(false)}
 };
 $('history').onclick=()=>{
- modal('분석 기록','<p>이 화면에서 실행한 최근 12건을 보관해요. 새로 고침하거나 탭을 닫으면 지워져요.</p>'+
- (recent.length?recent.map(({params:p,result:r},i)=>`<button class="record" data-record="${i}"><b>${esc(p.question)}</b><span class="mini">${dot(p.newsDate)} 기준 · ${periodText(p)} · ${p.horizon}거래일 · ${r.mode==='bge'?'정밀':r.mode==='graph'?'Python':'빠른'} 분석</span></button>`).join('')+'<div class="actions"><button id="forget" class="nav">기록 지우기</button></div>':'<p>아직 분석 기록이 없어요.</p>'));
- if(recent.length)$('forget').onclick=()=>{recent=[];closeModal()};
+ const serverNote=connected?'<p>Python·BGE 결과는 이 PC의 실행 중인 서버에서 여러 탭이 함께 사용해요. 기록을 지우면 서버에 임시 저장한 결과도 삭제해요.</p>':'';
+ modal('분석 기록','<p>이 탭에서 실행한 최근 12개 조건을 보관해요. 같은 조건은 결과를 다시 사용해요. 새로고침하거나 탭을 닫으면 탭 기록이 지워져요.</p>'+serverNote+
+ (recent.length?recent.map(({params:p,result:r},i)=>`<button class="record" data-record="${i}"><b>${esc(p.question)}</b><span class="mini">${dot(p.newsDate)} 기준 · ${periodText(p)} · ${p.horizon}거래일 · ${r.mode==='bge'?'정밀':r.mode==='graph'?'Python':'빠른'} 분석</span></button>`).join(''):'<p>아직 분석 기록이 없어요.</p>')+
+ (recent.length||connected?'<div class="actions"><button id="forget" class="nav">기록 지우기</button></div>':''));
+ if($('forget'))$('forget').onclick=async e=>{
+  const button=e.currentTarget;
+  recent=[];
+  window.clearArchiveSearch(data);
+  if(!connected){closeModal();return}
+  button.disabled=true;
+  $('modalBody').querySelectorAll('[data-record]').forEach(b=>b.remove());
+  try{
+   const response=await fetch('/api/clear-cache',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+   if(!response.ok||!(await response.json()).cleared)throw Error();
+   if(button.isConnected)closeModal();
+  }catch{
+   if(button.isConnected){
+    button.disabled=false;
+    button.textContent='서버 기록 삭제 다시 시도';
+    if(!$('clearError'))button.parentElement.insertAdjacentHTML('beforebegin','<p id="clearError" role="alert">탭 기록은 지웠지만 서버 기록 삭제를 확인하지 못했어요. 다시 시도하거나 서버를 종료해 주세요.</p>');
+   }
+  }
+ };
  document.querySelectorAll('[data-record]').forEach(b=>b.onclick=()=>{closeModal();present(recent[+b.dataset.record]);showMessage('')});
 };
 
@@ -497,7 +554,7 @@ function changeEvent(hit){
  const {result,params,automatic}=current;
  let next=automatic[selection];
  if(hit){
-  const stock=window.repriceArticle(data,params,hit,next.ticker);
+  const stock=window.repriceArticle(data,searchParams(params),hit,next.ticker);
   if(!stock){showMessage('선택한 종목과 이 기사를 연결할 수 없어요.',true);return}
   next={...stock,manual:true};
  }
@@ -553,6 +610,7 @@ function present(view){
  drawStock();sourceList();
 }
 function reset(){
+ preferred.lookbackDays=7;preferred.horizon=3;
  showMessage('');
  const params={question:'QQQ',horizon:3,newsDate:lastNews,priceDate:lastObservation,mode:'fast',lookbackDays:7};
  present({params,result:window.searchArchive(data,params)});
@@ -561,6 +619,7 @@ $('home').onclick=reset;
 
 function exportReport(){
  const {params:p,result:r}=current;
+ const query=window.parseIntent(p.question).query;
  const hits=displayHits();
  const boxes=r.stocks.map(s=>{
   const rows=s.historical_evidence.map(h=>`<li>${dot(h.start_date)} ~ ${dot(h.end_date)} <b>${pct(h.pct_change)}</b>${pastBenchmark(s.ticker,h)}${rateContext(h.event_class)}${h.sources.map(titleLink).join(' / ')}</li>`);
@@ -576,6 +635,7 @@ function exportReport(){
  h1,h2{line-height:1.35;letter-spacing:-.03em}a,header{color:#007562}a svg{width:14px;vertical-align:middle}article{border-block-start:1px solid #d4dde0;margin:24px 0}h3{font-size:25px;margin-bottom:0}.down{color:#2468cb}.up{color:#c33d49}.mini,small{font-size:13px;color:#526174}li{padding:5px 0}h4{margin-bottom:5px}.bodytext{font-size:14px;margin-top:7px}li,.article{break-inside:avoid}.benchmark,.returns,.directionCounts,.statsTitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 22px}
  .historyStats{border-block:1px solid #d4dde0;padding:17px 0;break-inside:avoid}.statsTitle h3{font-size:18px;margin:0}.historyCount{color:#007562;font-weight:bold}.directionCounts{margin-top:10px}.returns dd{margin:0;font-weight:bold}.returns dt,li .benchmark{font-size:14px}.sampleNote{font-size:14px;color:#86450f;margin:6px 0}.sampleLimit{margin-bottom:0}</style></head>
  <body><header><b>ETF Lens</b> · ${synthetic?'합성 데이터 데모 · 架空のニュースと価格 · ':''}${esc($('badge').textContent)}</header><h1>${esc(p.question)}</h1><p>뉴스 기준일 ${dot(p.newsDate)} · ${periodText(p)} · 가격 관측 마감일 ${dot(p.priceDate)} · ${p.horizon}거래일</p>
+ ${query===p.question?'':'<p>적용한 검색어 · '+esc(query)+'</p>'}
  ${boxes||'<p>연결되는 ETF가 없습니다.</p>'}
  <h2>검색 기사 ${hits.length}건 · ${hits===r.hits?'관련도순':'날짜 분산'}</h2><ol>${hits.map(h=>`<li>${titleLink(h)} <small>${dot(ny(h.date))}</small></li>`).join('')}</ol>
  <p><small>과거 구간은 기준 기사보다 30일 이상 앞선 기사 중 수익률 계산 기간이 겹치지 않는 구간을 골랐습니다. SPY 대비 평균은 같은 두 날짜의 SPY 자료가 있는 구간에서 수익률 차이를 평균한 값입니다. 구간이 10개 미만이면 표본 부족을, 5개 이상이면서 절반 이상이 같은 달에 시작하면 시기 편중을 표시합니다.</small></p>

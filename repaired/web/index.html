@@ -30,10 +30,11 @@
  <form id="search" class="search card">
   <div class="entry">
    <label class="magnify" data-icon="search" for="query" aria-label="질문 또는 검색어"></label>
-   <input id="query" type="search" maxlength="240" aria-label="분석할 뉴스 키워드와 ETF" placeholder="뉴스 키워드나 ETF를 입력하세요" autocomplete="off" required>
+   <input id="query" type="search" maxlength="240" aria-label="분석할 뉴스 키워드와 ETF" aria-describedby="intent" placeholder="최근 한 달 QQQ 뉴스 이후 5거래일 수익률은?" autocomplete="off" required>
    <button id="clear" class="square" title="입력 지우기" type="button" aria-label="입력 지우기" data-icon="close"></button>
    <button type="submit" class="primary" id="go">분석하기<span data-icon="arrow"></span></button>
   </div>
+  <div id="intent" role="status" hidden></div>
   <div class="tools">
    <label class="date" for="cutoff"><span data-icon="calendar"></span>뉴스 기준일<input type="date" id="cutoff" required aria-label="뉴스 기준일"></label>
    <span class="rule"></span>
@@ -70,6 +71,7 @@
 <script type="application/json" id="archive"><!-- DATA --></script>
 <script>/* RATE_EVENTS */</script>
 <script>/* HISTORY_STATS */</script>
+<script>/* QUERY_INTENT */</script>
 <script>/* SEARCH */</script>
 <script>/* INSIGHTS */</script>
 <script>/* APP */</script>

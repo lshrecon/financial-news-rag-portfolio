@@ -1,6 +1,7 @@
 """로컬 HTML과 기존 LangGraph를 연결한다. 외부 서비스는 사용하지 않는다."""
 
 import argparse
+from collections import OrderedDict
 from datetime import date
 from functools import cache, lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,12 +14,16 @@ import threading
 import webbrowser
 
 from data_paths import DEMO, get_analysis_dir as get_data_dir
+from query_intent import resolve_intent
 from topic_match import matches_topic, topic_terms
 
 
 HERE = Path(__file__).resolve().parent
 PAGE = HERE.parent / "ETF 뉴스 분석.html"
 ANALYSIS_LOCK = threading.Lock()
+RESULT_LIMIT = 12
+MAX_RESULT_BYTES = 512 * 1024
+_results = OrderedDict()
 
 
 class RequestError(Exception):
@@ -93,7 +98,12 @@ def validate(payload):
             raise RequestError("올바른 날짜를 선택해 주세요.") from None
     if news > price:
         raise RequestError("기사 검색 마감일을 가격 관측일 이전 또는 같은 날로 선택해 주세요.")
-    return query.strip(), mode, horizon, news, price, lookback
+    # 검색어와 실제로 적용할 기간을 먼저 확정해 캐시와 그래프가 같은 조건을 쓴다.
+    try:
+        query, horizon, lookback = resolve_intent(query.strip(), horizon, lookback)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from None
+    return query, mode, horizon, news, price, lookback
 
 
 def public_hit(ns, article):
@@ -128,20 +138,7 @@ def related_pool(ns, state, hits):
     return pool
 
 
-def analyze(payload):
-    query, mode, horizon, news, price, lookback = validate(payload)
-    # 그래프 노드들이 공유하는 모델 설정이 요청 사이에 바뀌지 않도록 보호한다.
-    with ANALYSIS_LOCK:
-        dataset = get_data_dir()
-        ns = load_pipeline(dataset)
-        if ns["DATA_DIR"] != dataset or payload.get("version", dataset.name) != dataset.name:
-            raise RequestError("수록 데이터가 바뀌었어요. 새로고침한 뒤 다시 분석해 주세요.", 409)
-        ns["bge_m3"] = local_bge() if mode == "bge" else None
-        ns["CFG"].reranker_backend = "bge-m3" if mode == "bge" else "disabled"
-        # 날짜만 전달하면 market_timestamp가 뉴욕 현지 하루의 끝으로 처리한다.
-        state = ns["ask"](query, news_as_of=news, as_of=price, horizon_sessions=horizon,
-                          lookback_days=lookback)
-
+def _public_response(ns, state, query, mode, lookback):
     hits = [public_hit(ns, article) for article in state["reranked_hits"]]
     stocks = []
     for ticker, event in state["price_window_status"].items():
@@ -168,10 +165,64 @@ def analyze(payload):
     return response
 
 
+def clear_result_cache():
+    with ANALYSIS_LOCK:
+        _results.clear()
+
+
+def _source_token(ns):
+    # 그래프를 다시 읽거나 같은 경로의 데이터 객체를 교체하면 이전 결과를 버린다.
+    docs, prices = ns["LOCAL_DOCS"], ns["price_df"]
+    source = ns.get("_result_source")
+    if source is None or source[0] is not docs or source[1] is not prices:
+        _results.clear()
+        source = ns["_result_source"] = (docs, prices, object())
+    return source[2]
+
+
+def _encode(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def _analyze_bytes(payload):
+    params = validate(payload)
+    query, mode, horizon, news, price, lookback = params
+    # 동일한 요청이 동시에 들어와도 첫 요청만 실행하고, 실행 중 모델 설정을 지킨다.
+    with ANALYSIS_LOCK:
+        dataset = get_data_dir()
+        ns = load_pipeline(dataset)
+        if ns["DATA_DIR"] != dataset or payload.get("version", dataset.name) != dataset.name:
+            raise RequestError("수록 데이터가 바뀌었어요. 새로고침한 뒤 다시 분석해 주세요.", 409)
+        key = (dataset, _source_token(ns), ns["CFG"].include_related_pool, params)
+        if key in _results:
+            _results.move_to_end(key)
+            return _results[key]
+
+        ns["bge_m3"] = local_bge() if mode == "bge" else None
+        ns["CFG"].reranker_backend = "bge-m3" if mode == "bge" else "disabled"
+        state = ns["ask"](query, news_as_of=news, as_of=price, horizon_sessions=horizon,
+                          lookback_days=lookback, _original_question=payload["question"])
+        body = _encode(_public_response(ns, state, query, mode, lookback))
+        # 재정렬 실패로 일반 검색 결과가 반환돼도 다음 정밀 분석은 다시 시도한다.
+        if len(body) <= MAX_RESULT_BYTES and (mode != "bge" or state.get("rerank_status") == "ok"):
+            _results[key] = body
+            if len(_results) > RESULT_LIMIT:
+                _results.popitem(last=False)
+        return body
+
+
+def analyze(payload):
+    """직접 호출 시에는 저장된 응답과 독립적인 새 객체를 반환한다."""
+    return json.loads(_analyze_bytes(payload))
+
+
 class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        # 경로·질문·클라이언트 정보가 기본 HTTP 접근 기록에 남지 않도록 한다.
+        pass
+
     def _respond(self, status, data, mime="application/json"):
-        body = data if isinstance(data, bytes) else json.dumps(
-            data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        body = data if isinstance(data, bytes) else _encode(data)
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -192,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
             if not page.is_file():
                 raise RequestError("README의 HTML 생성 명령을 먼저 실행해 주세요.", 404)
             return self._respond(200, page.read_bytes(), "text/html")
-        if self.path != "/api/analyze" or self.command != "POST":
+        if self.path not in ("/api/analyze", "/api/clear-cache") or self.command != "POST":
             raise RequestError("요청한 페이지를 찾을 수 없습니다.", 404)
         if self.headers.get_all("Origin") != ["http://" + host]:
             raise RequestError("실행 창에 표시된 주소에서 다시 시도해 주세요.", 403)
@@ -205,7 +256,12 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(int(length)).decode("utf-8"))
         except (ValueError, RecursionError):
             raise RequestError("분석 조건을 읽을 수 없습니다.") from None
-        return self._respond(200, analyze(payload))
+        if self.path == "/api/clear-cache":
+            if payload != {}:
+                raise RequestError("빈 JSON 객체를 보내 주세요.")
+            clear_result_cache()
+            return self._respond(200, {"cleared": True})
+        return self._respond(200, _analyze_bytes(payload))
 
     def do_GET(self):
         try:
