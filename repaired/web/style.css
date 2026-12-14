@@ -25,6 +25,8 @@ button,input,select{transition:background-color .15s,color .15s,box-shadow .15s}
 .entry input{flex:1;width:20px;min-width:0;font-weight:550;font-size:19px;letter-spacing:-.04em;padding:12px 0;outline:none;border:0;background:none}
 input::placeholder{color:#84909b;font-weight:450}
 .entry input::-webkit-search-cancel-button{display:none}
+#intent{font-size:13px;line-height:1.6;color:#006454;overflow-wrap:anywhere;padding:0 0 12px}
+#intent.error{color:#8c3f10}
 .primary{background:var(--teal);color:white;border-radius:11px;padding:0 22px;min-height:45px;font-weight:660;font-size:15px;gap:12px}
 .primary:hover:not(:disabled){background:#005e4e;color:white}.square{border-radius:8px;width:30px;height:30px;color:#74808c}.square:hover{background:#f1f5f6}
 .tools{border-top:1px solid var(--line);gap:21px;height:58px}

@@ -60,11 +60,15 @@ def build(folder=None, output=OUTPUT):
         raise ValueError("공개 HTML은 demo/build.py로만 생성하세요.")
     text = (ASSETS / "index.html").read_text(encoding="utf8")
     for placeholder, filename in [("/* STYLE */", "style.css"), ("/* RATE_EVENTS */", "rate_events.js"),
-                                  ("/* HISTORY_STATS */", "history_stats.js"), ("/* SEARCH */", "search.js"),
+                                  ("/* HISTORY_STATS */", "history_stats.js"), ("/* QUERY_INTENT */", "query_intent.js"),
+                                  ("/* SEARCH */", "search.js"),
                                   ("/* INSIGHTS */", "insights.js"), ("/* APP */", "ui.js")]:
         asset = (ASSETS / filename).read_text(encoding="utf8")
         embedded = {"search.js": ("ticker_rules", "relevance_rules", "word_rules"),
-                    "rate_events.js": ("rate_rules",)}
+                    "query_intent.js": ("intent_rules",), "rate_events.js": ("rate_rules",)}
+        if filename == "query_intent.js":
+            tickers = json.loads((ASSETS / "ticker_rules.json").read_text(encoding="utf8"))
+            asset = asset.replace("/* INTENT_CODES */null", inline_json(list(tickers)))
         for name in embedded.get(filename, ()):
             rules = json.loads((ASSETS / (name + ".json")).read_text(encoding="utf8"))
             marker = f"/* {name.upper()} */null"

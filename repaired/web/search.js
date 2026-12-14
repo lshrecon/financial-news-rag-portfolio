@@ -5,6 +5,7 @@
   "use strict";
   if (!window.rateEvents) require("./rate_events.js");
   if (!window.historyStats) require("./history_stats.js");
+  if (!window.parseIntent) require("./query_intent.js");
   const MAX_HISTORY = 30;
   const {classify,compatible} = window.rateEvents;
   const eventTypes = new WeakMap();
@@ -193,7 +194,7 @@
     return terms.every(t => matched.includes(t) ||
       pairs.some(pair => pair.includes(t) && pair.some(other => matched.includes(other))));
   }
-  window.matchedTopics = (question, text) => topicEvidence(text, topicTerms(question))
+  window.matchedTopics = (question, text) => topicEvidence(text, topicTerms(window.parseIntent(question).query))
     .map(t => t.replace(/^금리(인하|동결|인상)$/, "금리 $1"));
 
   // The Python history ranker reads the same normalized word boundaries.
@@ -223,11 +224,18 @@
 
   function article(date, time, title, text, link, tickers = links(text)) {
     const url = safeUrl(link);
-    const tokens = words(text);
-    // Index the ETF aliases without altering the source text.
-    for (const t of tickers) tokens.push("@" + t);
-    return {date, time, title, text, url, tickers, titles:links(title), tokens,
+    return {date, time, title, text, url, tickers, tokens:null,
       key:url || (date + "\n" + text)};
+  }
+
+  // Delay tokenization until a row actually enters a ranking corpus.
+  // Document frequencies still belong to that exact time/ticker/topic slice.
+  function tokensOf(doc) {
+    if (!doc.tokens) {
+      doc.tokens = words(doc.text);
+      for (const t of doc.tickers) doc.tokens.push("@" + t);
+    }
+    return doc.tokens;
   }
 
   // Each embedded archive is immutable. Reuse the tokenized rows across searches.
@@ -259,9 +267,10 @@
     const frequency = new Map(), matches = [];
     let length = 0;
     for (const doc of corpus) {
-      length += doc.tokens.length;
+      const tokens = tokensOf(doc);
+      length += tokens.length;
       let counts;
-      for (const token of doc.tokens) {
+      for (const token of tokens) {
         if (!terms.has(token)) continue;
         if (!counts) counts = new Map();
         if (!counts.has(token)) frequency.set(token, (frequency.get(token) || 0) + 1);
@@ -324,7 +333,7 @@
     const prior = docs.filter(d => d.time <= eventTime - 30 * DAY &&
       d.tickers.includes(ticker) && matchesTopic(d.text, topics) &&
       (!reference || compatible(reference,eventType(d))));
-    const terms = new Set(events.flatMap(d => d.tokens.filter(t => !t.startsWith("@"))));
+    const terms = new Set(events.flatMap(d => tokensOf(d).filter(t => !t.startsWith("@"))));
     const groups = new Map();
     for (const {doc} of rank(prior, terms, prior.length)) {
       const row = measure(prices, doc.time, eventTime, horizon);
@@ -378,6 +387,7 @@
   }
 
   window.repriceArticle = function repriceArticle(data, params, hit, ticker) {
+    params = window.resolveIntent(params);
     const {until, cutoff, horizon, since} = bounds(params);
     const time = Date.parse(hit.date);
     if (!Number.isFinite(time) || time < since || time > until || !Array.isArray(data.prices[ticker])) return null;
@@ -391,9 +401,32 @@
     return stockFor(data.prices, ticker, docs, [event], cutoff, horizon, topicTerms(params.question));
   };
 
+  // A loaded HTML snapshot is immutable. Keep only the 12 most recently used
+  // automatic results, never a manual article selection or a failed request.
+  const searches = new WeakMap();
+  window.clearArchiveSearch = data => searches.delete(data);
   window.searchArchive = function searchArchive(data, params) {
-    const question = String(params.question || "").normalize("NFKC").trim();
-    const {until, cutoff, horizon, since, lookback} = bounds(params);
+    params = window.resolveIntent(params);
+    const question = params.question;
+    const range = bounds(params);
+    if (!data.version || typeof structuredClone !== "function") return search(data, question, range);
+    let cache = searches.get(data);
+    if (!cache || cache.version !== data.version || cache.news !== data.news || cache.prices !== data.prices) {
+      cache = {version:data.version, news:data.news, prices:data.prices, results:new Map()};
+      searches.set(data, cache);
+    }
+    const {until, cutoff, horizon, since, lookback} = range;
+    const key = JSON.stringify([question,until,cutoff,horizon,since,lookback,params.mode ?? "fast"]);
+    const results = cache.results;
+    let result = results.get(key);
+    if (result) results.delete(key);
+    else result = search(data, question, range);
+    results.set(key, result);
+    if (results.size > 12) results.delete(results.keys().next().value);
+    return structuredClone(result);
+  };
+
+  function search(data, question, {until, cutoff, horizon, since, lookback}) {
     const explicit = direct(question);
     let requested = known.filter(t => explicit.has(t));
     // A typed ticker is the strongest constraint. Otherwise resolve index
@@ -422,7 +455,7 @@
       const related = top.filter(r => r.doc.tickers.includes(ticker));
       if (!related.length || !Array.isArray(data.prices[ticker])) continue;
       const priorities = related.map(({doc}) => lookback ?
-        priorityKey(ticker, doc, topics) : Number(!doc.titles.includes(ticker)));
+        priorityKey(ticker, doc, topics) : Number(!links(doc.title).includes(ticker)));
       const best = Math.min(...priorities);
       const candidates = related.filter((_,i) => priorities[i] === best);
       const time = Math.max(...candidates.map(r => r.doc.time));
@@ -434,5 +467,5 @@
     if (topics.length && visible.length && !relevant.length) result.reason = "no_topic_match";
     if (lookback && !hits.length) result.reason = "no_recent_match";
     return result;
-  };
+  }
 })();

@@ -1,0 +1,121 @@
+{
+  "version": "synthetic",
+  "newsDate": "2026-12-04",
+  "priceDate": "2026-12-11",
+  "cases": [
+    {
+      "question": "최근 한 달 QQQ 뉴스 이후 5거래일 수익률 알려줘",
+      "query": "QQQ",
+      "lookbackDays": 30,
+      "horizon": 5,
+      "expectHits": true
+    },
+    {
+      "question": "최근 7일 QQQ",
+      "query": "QQQ",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "initialDays": 30,
+      "expectHits": true
+    },
+    {
+      "question": "최근 일주일 동안 QQQ 뉴스 알려줘",
+      "query": "QQQ",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "expectHits": true
+    },
+    {
+      "question": "최근 30일 동안 유가가 오른 뒤 XLE는 5거래일 후 어떻게 움직였어?",
+      "query": "유가 상승 XLE",
+      "lookbackDays": 30,
+      "horizon": 5,
+      "expectHits": false
+    },
+    {
+      "question": "비트코인이 떨어졌을 때 BITO",
+      "query": "비트코인 하락 BITO",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "expectHits": true
+    },
+    {
+      "question": "나스닥은 어때?",
+      "query": "나스닥",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "expectHits": true
+    },
+    {
+      "question": "전체 기간 금리 인하 이후 QQQ의 10거래일 수익률은?",
+      "query": "금리 인하 QQQ",
+      "lookbackDays": 0,
+      "horizon": 10,
+      "expectHits": true
+    },
+    {
+      "question": "지난 1주일 반도체 관련 XLK 기사 보여 줘",
+      "query": "반도체 XLK",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "expectHits": true
+    },
+    {
+      "question": "최근 한달 금값이 내린 뒤 GLD는 1거래일 후 어땠어?",
+      "query": "금값 하락 GLD",
+      "lookbackDays": 30,
+      "horizon": 1,
+      "expectHits": false
+    },
+    {
+      "question": "QQQ와 SPY를 비교해 줘",
+      "query": "QQQ SPY",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "expectHits": true
+    },
+    {
+      "question": "최근 30일 XLF 배당 소식 알려줘",
+      "query": "XLF 배당",
+      "lookbackDays": 30,
+      "horizon": 3,
+      "expectHits": false
+    },
+    {
+      "question": "최근 7일 QQQ 희귀미확인주제 찾아줘",
+      "query": "QQQ 희귀미확인주제",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "expectHits": false
+    },
+    {
+      "question": "다우는 요즘 어때?",
+      "query": "다우",
+      "lookbackDays": 7,
+      "horizon": 3,
+      "expectHits": false
+    },
+    {
+      "question": "QQQ 뉴스 이후 5거래일 수익률은?",
+      "query": "QQQ",
+      "lookbackDays": 30,
+      "horizon": 5,
+      "initialDays": 30,
+      "expectHits": true
+    },
+    {
+      "question": "최근 한 달 연준이 금리를 내렸을 때 QQQ는?",
+      "query": "연준 금리 인하 QQQ",
+      "lookbackDays": 30,
+      "horizon": 3,
+      "expectHits": true
+    },
+    {
+      "question": "전체 기간 은값이 급등했을 때 SLV는 3거래일 뒤 어떻게 됐어?",
+      "query": "은값 상승 SLV",
+      "lookbackDays": 0,
+      "horizon": 3,
+      "expectHits": true
+    }
+  ]
+}
