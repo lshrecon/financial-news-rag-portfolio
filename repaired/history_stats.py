@@ -1,31 +1,46 @@
 """Select disjoint historical returns and summarize their observed distribution."""
 from collections import Counter
 import math
+from numbers import Real
 from statistics import fmean, median
 
 import pandas as pd
 
 from price_windows import market_timestamp, observable_price_rows
 from source_evidence import document_source
+from history_event import resolve_history_event, with_event_evidence
+
+
+def _finite(value):
+    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _pair_spy(rows, prices, ticker):
-    """Use only the same two observed sessions. Missing quotes never become zero."""
-    quotes = {}
-    if ticker != "SPY":
-        spy = prices[prices["ticker"] == "SPY"]
-        spy = spy[~spy["date_kst"].duplicated(keep=False)]
-        closes = pd.to_numeric(spy["adj_close"], errors="coerce")
-        quotes = {d.date().isoformat(): float(v) for d, v in zip(spy["date_kst"], closes)
-                  if pd.notna(v) and math.isfinite(v) and v > 0}
+    """Pair all N+1 closes from the previously cutoff-filtered price series."""
+    def series(code):
+        selected = prices.loc[prices["ticker"] == code, ["date_kst", "adj_close"]]
+        return selected.set_index("date_kst")["adj_close"].sort_index()
+
+    if ticker != "SPY" and rows:
+        target, spy = series(ticker), series("SPY")
     for row in rows:
-        start, end = quotes.get(row["start_date"]), quotes.get(row["end_date"])
-        change = (end / start - 1) * 100 if start and end else None
-        row["spy_pct"] = change
-        row["excess_pp"] = row["pct_change"] - change if change is not None else None
+        row["spy_pct"] = row["excess_pp"] = None
+        if ticker == "SPY":
+            continue
+        start, end = pd.Timestamp(row["start_date"]), pd.Timestamp(row["end_date"])
+        quotes, reference = target.loc[start:end], spy.loc[start:end]
+        if (len(quotes) != row["horizon_sessions"] + 1 or not quotes.index.is_unique
+                or not reference.index.equals(quotes.index)
+                or not all(_finite(x) and x > 0 for values in (quotes, reference) for x in values)):
+            continue
+        change = (float(reference.iloc[-1]) / float(reference.iloc[0]) - 1) * 100
+        excess = row["pct_change"] - change
+        if math.isfinite(excess):
+            row["spy_pct"], row["excess_pp"] = change, excess
 
 
-def select_history(documents, prices, ticker, as_of, horizon, limit, event_class, get_price_window):
+def select_history(documents, prices, ticker, as_of, horizon, limit, event_class, get_price_window,
+                   *, reference_event=None):
     """Scan relevance order once. Count intervals, not articles, towards the limit."""
     if limit <= 0:
         return []
@@ -57,6 +72,9 @@ def select_history(documents, prices, ticker, as_of, horizon, limit, event_class
                 continue
             selected[start] = {**info, "event_class": event_class, "sources": []}
         source = document_source(doc)
+        if reference_event:
+            event = resolve_history_event(doc.metadata.get("title"), doc.page_content, ticker)
+            source = with_event_evidence(source, event)
         sources = selected[start]["sources"]
         if not any(item["source_id"] == source["source_id"] for item in sources):
             sources.append(source)
@@ -67,6 +85,14 @@ def select_history(documents, prices, ticker, as_of, horizon, limit, event_class
     return rows
 
 
+def _sample_flags(rows):
+    n = len(rows)
+    months = Counter(row["start_date"][:7] for row in rows)
+    peak, month = max(((count, key) for key, count in months.items()), default=(0, None))
+    return {"small_sample": 0 < n < 10, "peak_month": month, "peak_n": peak,
+            "concentrated": n >= 5 and peak * 2 >= n}
+
+
 def summarize_history(rows):
     """All returns are percentages, benchmark differences are percentage points."""
     changes = [row["pct_change"] for row in rows]
@@ -74,8 +100,6 @@ def summarize_history(rows):
     n = len(changes)
     up, down = sum(x > 0 for x in changes), sum(x < 0 for x in changes)
     flat = n - up - down
-    months = Counter(row["start_date"][:7] for row in rows)
-    peak, month = max(((count, key) for key, count in months.items()), default=(0, None))
     return {
         "n": n, "up": up, "down": down, "flat": flat,
         "up_pct": 100 * up / n if n else None, "down_pct": 100 * down / n if n else None,
@@ -83,9 +107,58 @@ def summarize_history(rows):
         "mean_pct": fmean(changes) if n else None, "median_pct": median(changes) if n else None,
         "min_pct": min(changes, default=None), "max_pct": max(changes, default=None),
         "spy_n": len(excess), "mean_excess_pp": fmean(excess) if excess else None,
-        "small_sample": 0 < n < 10, "peak_month": month, "peak_n": peak,
-        "concentrated": n >= 5 and peak * 2 >= n,
+        **_sample_flags(rows),
     }
+
+
+def summarize_excess(rows):
+    """Count only finite, reconciled differences from distinct historical windows."""
+    paired = []
+    for row in rows:
+        etf, spy, gap = (row.get(key) for key in ("pct_change", "spy_pct", "excess_pp"))
+        if all(map(_finite, (etf, spy, gap))) and abs(gap - (etf - spy)) <= 1e-8:
+            paired.append(row)
+    values = [float(row["excess_pp"]) for row in paired]
+    n = len(values)
+    above, below = sum(v > 0 for v in values), sum(v < 0 for v in values)
+    equal = n - above - below
+    return {
+        "total": len(rows), "n": n, "excluded": len(rows) - n,
+        "above": above, "equal": equal, "below": below,
+        "above_pct": 100 * above / n if n else None,
+        "equal_pct": 100 * equal / n if n else None,
+        "below_pct": 100 * below / n if n else None,
+        "mean_pp": fmean(values) if n else None, "median_pp": median(values) if n else None,
+        "min_pp": min(values, default=None), "max_pp": max(values, default=None),
+        **_sample_flags(paired),
+    }
+
+
+EXCESS_NOTICE = (
+    "각 과거 구간의 ETF 수익률에서 같은 거래일의 SPY 수익률을 뺀 차이입니다. "
+    "종가가 모두 확인된 구간만 비율과 분포에 사용합니다. "
+    "과거에 SPY 수익률을 웃돈 비율로 앞으로의 성과를 예측할 수 없습니다."
+)
+
+
+def describe_excess(ticker, stats):
+    if ticker == "SPY":
+        return ""
+    n = stats["n"]
+    parts = [f"- {ticker} 과거 {stats['total']}개 구간 중 SPY 비교 {n}개",
+             f"제외 {stats['excluded']}개"]
+    if not n:
+        return " · ".join([*parts, "비교 자료 부족"])
+    for key, label in (("above", "상회"), ("equal", "동일"), ("below", "하회")):
+        parts.append(f"{label} {stats[key]}개({stats[key + '_pct']:.1f}%)")
+    for key, label in (("mean_pp", "평균"), ("median_pp", "중앙값"),
+                       ("min_pp", "최저"), ("max_pp", "최고")):
+        parts.append(f"{label} {stats[key]:+.2f}%p")
+    if stats["small_sample"]:
+        parts.append("표본 부족(비교 구간 10개 미만)")
+    if stats["concentrated"]:
+        parts.append(f"시기 편중({stats['peak_month']} 시작 {stats['peak_n']}개)")
+    return " · ".join(parts)
 
 
 def describe_history(ticker, stats):

@@ -109,6 +109,7 @@ def validate(payload):
 def public_hit(ns, article):
     source = ns["article_source"](article)
     return {"title": source["title"], "text": article.get("text") or "",
+            **({"_missing_title": True} if article.get("_missing_title") or not article.get("title") else {}),
             "tickers": ns["extract_etfs_from_text"](ns["_hit_text"](article)),
             "url": source["url"], "date": source["date"],
             "score": article.get("rerank_score", article["score"])}
@@ -145,7 +146,7 @@ def _public_response(ns, state, query, mode, lookback):
         item = {key: event.get(key) for key in (
             "status", "start_date", "end_date", "start_price", "end_price",
             "pct_change", "event_at", "event_sources", "event_selection", "event_class",
-            "available_post_event_closes", "historical_stats",
+            "available_post_event_closes", "historical_stats", "history_event",
         )}
         item.update(ticker=ticker, historical_evidence=state["historical_evidence"].get(ticker, []))
         stocks.append(item)

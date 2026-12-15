@@ -39,7 +39,8 @@ class DemoTest(unittest.TestCase):
         data = build_html.snapshot(demo)
         self.assertEqual(set(data["profiles"]), set(TICKERS))
         self.assertEqual(len(data["news"]), 255)
-        self.assertTrue(all("[가상]" in text and not url for _, _, text, url in data["news"]))
+        self.assertTrue(all("[가상]" in text and not url and not original
+                            for _, _, text, url, original in data["news"]))
         self.assertTrue(all(len(series) == 574 for series in data["prices"].values()))
         with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
             target = Path(tmp) / "rebuilt.html"

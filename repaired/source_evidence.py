@@ -45,18 +45,25 @@ class ArticleDeduplicator:
         return True
 
 
+def safe_article_url(value):
+    """Validate a recorded web address for display only. Never fetch the article."""
+    raw = text_value(value)
+    if not raw or re.search(r'[\s\x00-\x1f\x7f\\<>"\x60]', raw):
+        return None
+    try:
+        parts = urlsplit(raw)
+        if (parts.scheme.lower() not in ("http", "https") or not parts.hostname
+                or "@" in parts.netloc or "%" in parts.netloc or parts.port == 0):
+            return None
+    except ValueError:
+        return None
+    return raw
+
+
 def article_source(hit):
     text = text_value(hit.get("text")) or text_value(hit.get("title"))
     title = text_value(hit.get("title")) or (text.splitlines()[0] if text else "제목 미확인")
-    raw_url = text_value(hit.get("url"))
-    url = None
-    try:
-        parts = urlsplit(raw_url)
-        if (parts.scheme.lower() in ("http", "https") and parts.netloc and not parts.username
-                and not parts.password and not any(ch.isspace() for ch in raw_url)):
-            url = raw_url
-    except ValueError:
-        pass
+    url = safe_article_url(hit.get("url"))
     try:
         date = market_timestamp(hit.get("date")).tz_convert("UTC").isoformat()
     except (TypeError, ValueError):
@@ -75,4 +82,7 @@ def document_source(document):
 
 def report_source_line(source):
     title = source["title"].replace("\n", " ").replace("|", "\\|")
-    return f"[{source['source_id']}] {source['date'] or '시각 미확인'} | {title} | {source['url'] or 'URL 미확인'}"
+    line = f"[{source['source_id']}] {source['date'] or '시각 미확인'} | {title} | {source['url'] or 'URL 미확인'}"
+    if source.get("event_evidence"):
+        line += " | 요약문 근거 · " + source["event_evidence"]
+    return line

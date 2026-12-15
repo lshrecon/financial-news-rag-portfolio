@@ -1,0 +1,64 @@
+/* Shared by the standalone page, printed view and saved HTML report. */
+.aligned{grid-column:1/-1;min-width:0;padding:20px 26px;break-inside:avoid}
+.alignedHeading,.alignedDates,.waitForPrices{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.alignedHeading h3{margin:0;font-size:17px}
+.anchorLabel{font-size:12px;font-weight:650;color:#006652;background:#e2f5ee;border-radius:6px;padding:3px 8px}
+#editPeers{margin-left:auto;padding:6px 10px}
+.alignedDates{font-size:13px;color:#455568;font-weight:550;margin-top:6px}
+.alignedDates span{font-weight:400;color:#5b6b7e}
+.aligned table{width:100%;border-collapse:collapse;text-align:right;line-height:1.45;margin-top:10px;font-size:15px;font-variant-numeric:tabular-nums}
+.aligned td,.aligned th{padding:9px 12px;border-bottom:1px solid #e9edef}
+.aligned thead th{font-size:12px;font-weight:550;color:#546479;padding-block:7px}
+.aligned th:first-child{text-align:left}
+.aligned tbody th,.returnValue,.gapValue{font-weight:680}
+.aligned .baseRow{background:#f2f9f7}
+.aligned .baseRow th{color:#006652}
+.aligned .baseRow .gapValue{color:#526174;font-size:13px;font-weight:550}
+.aligned td.priceIssue{text-align:left;color:#8a4e14;font-size:13px}
+.alignedNote,.waitForPrices{font-size:13px;margin:12px 0 0;line-height:1.6;color:#526174}
+.waitForPrices{border-top:1px solid #e9edef;padding-top:12px}
+.pairPrices{font-size:14px;color:#415064}
+.pairPrices span{color:#8896a6;margin:0 6px}
+.aligned .barCell{width:31%;text-align:center}
+.returnTrack{display:block;position:relative;height:7px;background:#e5eaef;border-radius:3px}
+.returnTrack:before{content:"";position:absolute;left:50%;height:15px;top:-4px;border-left:1px solid #8c9aa7}
+.returnTrack span{height:100%;position:absolute;top:0;background:currentColor;print-color-adjust:exact}
+.returnTrack .down{right:50%;border-radius:4px 0 0 4px}
+.returnTrack .up{left:50%;border-radius:0 4px 4px 0}
+article .aligned{padding:18px 0;border-block:1px solid #dfe5e9;margin:15px 0}
+@media(max-width:960px){
+ .aligned{padding:17px 20px}
+ .aligned .barCell{width:22%}
+ .aligned td,.aligned th{padding-inline:8px}
+}
+@media(max-width:760px){
+ .aligned .barCell{display:none}
+ .aligned td,.aligned th{padding-inline:5px}
+ .aligned table{font-size:14px}
+ .pairPrices{font-size:13px}
+}
+@media(max-width:560px){
+ .aligned{padding:16px}
+ .alignedHeading{gap:7px}
+ .alignedHeading h3{font-size:16px}
+ .alignedDates{display:block;font-size:12px;margin-top:8px}
+ .alignedDates span{display:block;margin-top:3px}
+ .aligned table,.aligned thead,.aligned tbody{display:block}
+ .aligned tr{display:grid;grid-template-columns:1fr 1.15fr 1.1fr;align-items:center;border-bottom:1px solid #e9edef;padding:7px 5px;gap:2px}
+ .aligned th,.aligned td,.aligned thead th{border:0;padding:0}
+ .aligned thead .pairPrices{display:none}
+ .aligned .pairPrices{grid-column:1/-1;grid-row:2;text-align:left;font-size:12px;color:#546479}
+ .aligned .pairPrices:before{content:"수정 종가  "}
+ .aligned td.priceIssue{grid-column:2/-1;text-align:right;font-size:12px}
+ .alignedNote,.waitForPrices{font-size:12px}
+}
+@media(max-width:410px){
+ .alignedHeading .anchorLabel{order:3;padding:0;color:#007562;background:none;width:100%}
+ .aligned table{font-size:13px}
+ .aligned #editPeers{font-size:11px;padding:5px 7px}
+}
+@media print{
+ .aligned{margin-bottom:16px;border:1px solid #dfe5e9;break-inside:auto}
+ .aligned tr,.alignedHeading{break-inside:avoid}
+ .aligned .barCell,#editPeers,[data-anchor]{display:none}
+}
