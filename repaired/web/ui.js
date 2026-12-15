@@ -35,25 +35,31 @@ const firstDay=nyDay(data.news[0][0]);
 const lastNews=nyDay(data.news.at(-1)[0]);
 const lastDay=Object.values(data.prices).map(a=>a.at(-1)[0]).sort().at(-1);
 const nums = data.news.length.toLocaleString('ko-KR'), funds=Object.keys(data.profiles);
-const options=[['한 달 · QQQ 5거래일','최근 한 달 QQQ 뉴스 이후 5거래일 수익률은?'],['금리 인하 · QQQ','금리 인하 나스닥 QQQ ETF'],['국제 유가 · XLE','원유 국제 유가 XLE'],['금값 · GLD','금값 상승 GLD'],['반도체 · XLK','반도체 기술주 XLK']];
-let selection=0, horizon=3, span=22, priceDate=lastDay, mode='fast', task=0, lookbackDays=7;
+const options=[['QQQ 전후 · 5거래일','최근 한 달 QQQ 뉴스 전후 5거래일 수익률은?'],['QQQ · SPY 비교','최근 한 달 QQQ와 SPY를 비교해 줘'],['ARKK · 초과수익률','최근 한 달 ARKK 뉴스 전후 3거래일 초과수익률은?'],['GLD · 같은 유형','최근 7일 GLD 뉴스 이후 3거래일 초과수익률 분포'],['XLF · 과거 분포','최근 한 달 XLF 뉴스 이후 10거래일 초과수익률 분포'],['금리 인하 · QQQ','금리 인하 나스닥 QQQ ETF'],['국제 유가 · XLE','원유 국제 유가 XLE'],['금값 · GLD','금값 상승 GLD'],['반도체 · XLK','반도체 기술주 XLK']];
+let selection=0, horizon=3, span=0, compareSpyView=false, priceDate=lastDay, mode='fast', task=0, lookbackDays=7;
 const periodText=p=>/오늘|금일/.test(p.question)?'오늘 · 한국 시간':p.lookbackDays?'최근 '+p.lookbackDays+'일':'전체 기간';
 let current = { example:true };
 let recent=[], expandedSources=false, grouped=true, useSpread=true;
 // A newly fetched article may not have any subsequent closes yet.
 const lastObservation=lastDay>lastNews?lastDay:lastNews;
-function safeURL(url) {
- try {const u=new URL(url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return u;}catch{}
-}
+const {sameSource,mention}=window.etfEvidence;
+const sourceOf=h=>window.etfEvidence.sourceInfo(data,h);
 function titleLink(h){
- const url=safeURL(h.url), title=esc(h.title||'제목 미확인');
- return url? `<a class="link" rel="noopener noreferrer" target="_blank" href="${esc(url.href)}">${title}${ico('external')}</a>`:`<span class="title">${title}</span>`;
+ const {href}=sourceOf(h), title=esc(h.title||'제목 미확인');
+ return href? `<a class="link" rel="noopener noreferrer" target="_blank" href="${esc(href)}">${title}${ico('external')}</a>`:`<span class="title">${title}</span>`;
 }
-const domain = url=>safeURL(url)?.hostname.replace(/^www\./,'') || (synthetic?'합성 데이터':'주소 미확인');
+function sourceLabel(h){
+ if(synthetic)return '합성 데이터';
+ const {host,kind,secondary,savedPortal,href}=sourceOf(h);
+ const label={original:'원문',portal:'네이버 링크만 있음',saved:'저장 링크만 있음',missing:'주소 없음'}[kind];
+ const other=secondary?` · <a class="alternate" rel="noopener noreferrer" target="_blank" href="${esc(secondary)}">${savedPortal?'네이버 기사':'저장 링크'}</a>`:'';
+ return label+(host?' '+esc(host):'')+(href.startsWith('http:')?' (HTTP)':'')+other;
+}
 function article(h) {
  const text=(h.summary||h.text||'').trim();
  const desc=text.startsWith(h.title)?text.slice(h.title.length).trim():text;
- return `<div class="article">${titleLink(h)}<div class="mini">${dot(ny(h.date))} · ${esc(domain(h.url))}</div>${desc?'<div class="bodytext">'+esc(desc)+'</div>':''}</div>`;
+ const proof=h.event_evidence?`<div class="eventProof">요약문 근거 · ${esc(h.event_evidence)}</div>`:'';
+ return `<div class="article">${titleLink(h)}<div class="mini">${dot(ny(h.date))} · ${sourceLabel(h)}</div>${proof}${desc?'<div class="bodytext">'+esc(desc)+'</div>':''}</div>`;
 }
 function modal(title,body) {
  $('modalTitle').textContent=title;
@@ -125,7 +131,7 @@ function fundCoverage(){
  const tally=Object.fromEntries(funds.map(t=>[t,{count:0,latest:''}]));
  for(const [date,title,desc] of data.news){
   for(const t of window.directTickers(title+'\n'+desc)){
-   if(!tally[t])continue;
+   if(!tally[t]||!window.codeMentioned(t,title+'\n'+desc))continue;
    tally[t].count++;
    tally[t].latest=nyDay(date);
   }
@@ -137,7 +143,7 @@ $('funds').onclick=()=>{
  coverageTable??=fundCoverage();
  modal('ETF별 수록 현황',`<p>종목 코드를 누르면 현재 설정으로 검색해요.</p>${coverageTable}
  <p class="mini">전체 기간의 기사 제목과 발췌문에서 종목별로 코드를 센 결과예요. 기사 한 건에 여러 종목이 있으면 각각 한 번씩 세요. 날짜는 뉴욕 기준이에요.</p>
- <p class="mini">검색 결과에는 코드 언급 없이 지수·업종·자산으로 연결한 기사도 포함돼요.</p>`);
+ <p class="mini">UltraPro QQQ 등 다른 상품 이름에만 나오는 QQQ는 제외했어요. 검색 결과에는 코드 언급 없이 지수·업종·자산으로 연결한 기사도 포함돼요.</p>`);
  wireTickers();
 };
 function wireTickers(){
@@ -160,17 +166,23 @@ $('coverage').onclick=()=>{
 };
 $('guide').onclick=()=>{
  modal('사용 방법',`<h3>1. 질문이나 종목을 입력하세요</h3><p>“금리 인하 이후 QQQ는 어떻게 움직였어?”처럼 키워드와 티커를 함께 쓰면 종목을 좁힐 수 있어요. 예시를 누르면 바로 분석해요.</p>
- <p>‘최근 한 달 QQQ 뉴스 이후 5거래일 수익률은?’처럼 물어보세요. ‘최근 일주일’은 7일, ‘최근 한 달’은 30일로 계산해요. 검색창 아래에서 적용될 검색어와 기간을 확인하세요. 질문을 쓴 뒤 버튼으로 기간을 바꾸면 직접 고른 값이 우선해요.</p>
+ <p>‘최근 한 달 QQQ 뉴스 전후 5거래일 수익률은?’처럼 물어보세요. ‘최근 일주일’은 7일, ‘최근 한 달’은 30일로 계산해요. 검색창 아래에서 적용될 검색어와 기간을 확인하세요. 질문을 쓴 뒤 버튼으로 기간을 바꾸면 직접 고른 값이 우선해요.</p>
  <h3>2. 기준일과 거래일 수를 정하세요</h3><p>뉴스 기준일은 뉴욕 시간으로 해당 날짜까지 기사를 검색한다는 뜻이에요. ‘오늘’은 기준일 마감 시각에 해당하는 한국 날짜를 가리켜요. 분석 설정에서 가격 관측 마감일도 조절할 수 있어요.</p>
- <h3>3. 최근 기사와 과거 사례를 구분하세요</h3><p>기준일을 포함해 최근 7일, 30일 또는 전체 기간을 선택해요. 최근 검색에서는 종목을 자세히 다루거나 기초자산과 밀접한 기사를 우선해요. 매수 순위 등에 코드만 등장하면 순위가 낮아질 수 있어요. 과거 유사 사례는 뉴스 범위 밖의 자료도 찾아요.</p>
- <p>기사 직전 종가부터 선택한 거래일 수만큼 지난 종가까지 비교해요. 뉴욕 16시 마감을 가정하며 조기 폐장이나 누락된 거래일을 보정하지 않아요.</p>
+ <h3>3. 최근 기사와 과거 사례를 구분하세요</h3><p>기준일을 포함해 최근 7일, 30일 또는 전체 기간을 선택해요. 최근 검색에서는 종목을 자세히 다루거나 기초자산과 밀접한 기사를 우선해요. 매수 순위 등에 코드만 등장하면 순위가 낮아질 수 있어요. 과거 사례는 뉴스 범위 밖의 자료도 찾아요.</p>
+ <p>기사 시각까지 확인된 마지막 수정 종가를 기준으로 앞뒤를 같은 거래일 수로 비교해요. 장중 기사라면 발표 후 수익률에 그날 발표 전 움직임도 포함돼요. 뉴욕 16시 마감을 가정하며 조기 폐장은 반영하지 않아요. 다른 ETF에만 있는 거래일이 중간에 빠지면 해당 구간의 수익률은 표시하지 않아요.</p>
+ <p>‘SPY 대비’는 종목 수익률에서 같은 기간 SPY 수익률을 뺀 초과수익률이에요. 예를 들어 종목이 1% 내리고 SPY가 3% 내리면 차이는 +2%p예요. SPY를 미국 주식시장의 비교 기준으로 사용해요. 금이나 원유처럼 자산이 다르면 해석에 주의하세요.</p>
+ <p>‘SPY 비교’를 누르면 전후 각 구간의 누적 수익률을 같은 눈금에서 비교할 수 있어요. 한 구간의 SPY 종가가 하나라도 없으면 그 구간의 차이는 표시하지 않아요. SPY 자체를 검색하면 자기 비교를 생략해요.</p>
  <p>관련 기사가 한 날짜에 몰리면 상위 3건과 기준 기사를 유지하고 나머지는 뉴욕 기준 하루 2건까지 우선 보여줘요. 다른 날짜의 후보가 부족하면 같은 날 기사로 채워요. 관련도순으로 바꿔도 기준 기사와 계산값은 유지돼요.</p>
  <h3>4. 기준 기사를 직접 바꿔 보세요</h3><p>관련 기사에서 ‘기준으로 선택’을 누르면 그 기사 시점으로 차트와 과거 사례를 다시 계산해요. ‘자동 선택으로’로 되돌릴 수 있어요. 같은 날짜에 지수와 주요 수치가 일치하는 일부 보도는 묶어서 표시해요.</p>
- <h3>5. 과거 유사 사례를 확인하세요</h3><p>기준 기사보다 30일 이상 앞선 기사를 관련도순으로 살펴봐요. 기준 기사가 나올 때까지 가격 관측이 끝난 구간 중 수익률 계산 기간이 겹치지 않는 구간을 최대 30개 골라요. 한 구간의 마지막 종가가 다음 구간의 시작 종가가 될 수 있어요.</p>
+ <p>‘분석 근거’에서 원문 주소와 종목 코드 언급 여부, 수록된 수정 종가로 변동률을 다시 계산한 결과를 확인할 수 있어요. 원문이 있으면 제목을 눌러 열고, 별도로 저장된 네이버 기사도 비교할 수 있어요. 발행일과 핵심 수치 등이 겹치는 보도가 있으면 펼쳐서 각 출처를 확인하세요.</p>
+ <p>‘최근 한 달 QQQ와 SPY를 비교해 줘’처럼 코드를 함께 쓰면 선택한 기준 기사의 날짜로 두 종목을 비교해요. 종목 탭은 기사 발행일을 표시해요. 탭을 바꾸면 기준 기사와 비교 기간이 함께 바뀔 수 있어요. 한 종목만 검색했을 때는 ‘+ 종목 비교’로 다른 ETF 가격을 추가하세요.</p>
+ <h3>5. 과거 비교 기준을 확인하세요</h3><p>기준 기사보다 30일 이상 앞선 기사를 관련도순으로 살펴봐요. 기준 기사가 나올 때까지 가격 관측이 끝난 구간 중 수익률 계산 기간이 겹치지 않는 구간을 최대 30개 골라요. 한 구간의 마지막 종가가 다음 구간의 시작 종가가 될 수 있어요.</p>
  <p>선택한 구간을 최신순으로 정렬해요. 날짜를 누르면 해당 기간의 수익률과 근거 기사를 볼 수 있어요. 같은 구간의 보도가 여러 건이어도 통계에서는 한 번만 세요.</p>
- <p>과거 사례는 기사에 등장한 표현을 바탕으로 찾아요. 종목 코드만 검색하면 서로 다른 주제의 기사가 섞일 수 있어요. 가격 구간이 겹치지 않아도 여러 기사가 한 사건을 다룰 수 있어요.</p>
+ <p>‘GLD · 같은 유형’에서는 기준 기사가 금값 상승을 다루면 금값이 오른 과거 기사를 찾아요. 제목에서 사건 유형을 찾지 못하면 같은 기사의 요약 첫 문장을 확인해요. 같은 자산의 등락이 명확할 때만 보완하고 근거 문구를 표시해요.</p>
+ <p>유형을 정하기 어려우면 ‘종목 참고’로 표시해요. 종목과 검색어가 맞아도 서로 다른 사건이 섞일 수 있어요. 같은 유형으로 분류된 기사도 가격이 움직인 이유는 다를 수 있어요.</p>
  <p>금리 기사에서는 인하·인상·동결을 구분하고, 시장의 기대와 기대 후퇴, 실제 결정, 긴급 결정을 나눠요. 같은 중앙은행 분류와 같은 유형의 사례끼리만 비교해요. 중앙은행을 확인하지 못한 기사는 미확인 기사끼리만 비교해요. 제목과 발췌문을 바탕으로 추정하므로 원문을 확인해 주세요.</p>
- <h3>6. 통계를 읽는 방법</h3><p>평균과 중앙값, 최저와 최고는 각 구간의 시작과 끝 종가로 계산한 수익률을 요약해요. SPY 대비 평균은 같은 두 날짜의 SPY 가격이 있는 구간에서 ETF 수익률과 SPY 수익률의 차이를 평균한 값이에요.</p>
+ <h3>6. 통계를 읽는 방법</h3><p>상승·보합·하락은 해당 ETF의 수익률로 구분해요. SPY보다 수익률이 높았던 비율은 같은 기간의 두 종목 수정 종가를 모두 확인한 구간으로 계산해요. ETF 가격이 하락해도 SPY보다 덜 내렸다면 ‘SPY보다 높음’에 포함돼요.</p>
+ <p>‘XLF · 과거 분포’ 예시를 열어 보세요. 각 막대는 한 구간의 ETF 수익률에서 SPY 수익률을 뺀 값이에요. 막대를 누르거나 좌우 방향키로 이동하고 ‘기사 보기’를 누르면 날짜와 근거 기사를 볼 수 있어요.</p>
  <p>구간이 10개 미만이거나, 5개 이상이면서 절반 이상이 같은 달에 시작하면 주의 문구를 표시해요. 이 기준은 표본의 한계를 알리는 참고 기준이에요. 관련도에 따라 고른 사례의 상승 비율을 미래의 상승 확률로 해석하기는 어려워요.</p>
  <h3>분석 방식</h3><p>${connected?'로컬 Python 분석을 선택하면 LangGraph로 검색해요.':'이 HTML은 브라우저에서 BM25로 검색해요. Python 분석은 저장소의 README를 참고하세요.'} BGE 정밀 분석에는 별도 모델이 필요해요.</p>
  <button class="primary" id="sample">최신 수록일로 QQQ 분석하기</button>`);
@@ -231,7 +243,7 @@ function previewIntent(edit=false){
  if(problem){line.textContent=problem;return false}
  if(!line.hidden){
   const values={question,lookbackDays,horizon};
-  line.textContent='검색어  '+intent.query+'  ·  뉴스 '+periodText(values)+'  ·  기사 이후 '+horizon+'거래일'+
+  line.textContent='검색어  '+intent.query+'  ·  뉴스 '+periodText(values)+'  ·  기사 전후 각 '+horizon+'거래일'+
     (overrides(intent,values)?'  ·  직접 선택한 기간 적용':'');
  }
  return true;
@@ -321,84 +333,120 @@ $('history').onclick=()=>{
    }
   }
  };
- document.querySelectorAll('[data-record]').forEach(b=>b.onclick=()=>{closeModal();present(recent[+b.dataset.record]);showMessage('')});
+ document.querySelectorAll('[data-record]').forEach(b=>b.onclick=()=>{
+  const index=Number(b.dataset.record);
+  closeModal();present(recent[index]);recent[index]=current;showMessage('');
+ });
 };
 
-function plotGraph(){
- const el=$('plot'); if(!el)return;
- const stock=current.result.stocks[selection];
- const series=data.prices[stock.ticker].filter(row=>row[0]<=(stock.end_date||current.params.priceDate)).slice(-span);
- const W=el.clientWidth,H=el.clientHeight;
- if(!W||series.length<2)return;
- const left=6,y0=37,right=W-57,bottom=H-25;
- const low=Math.min(...series.map(p=>p[1])),high=Math.max(...series.map(p=>p[1]));
- const gap=Math.max((high-low)*.1,high*.0002),lo=low-gap,hi=high+gap;
- const x=i=>left+i*(right-left)/(series.length-1);
- const y=v=>bottom-(v-lo)/(hi-lo)*(bottom-y0);
- const start=series.findIndex(p=>p[0]===stock.start_date), sx=isComplete(stock)?x(Math.max(start,0)):right;
- const point=i=>x(i).toFixed(2)+','+y(series[i][1]).toFixed(2);
- const path='M'+series.map((_,i)=>point(i)).join(' L');
- let svg=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="area" x2="0%" y2="100%"><stop stop-color="#13af85" stop-opacity=".23"/><stop offset="100%" stop-color="#13af85" stop-opacity=".02"/></linearGradient></defs>`;
- for(let i=0;i<4;i++){
-  const value=lo+(hi-lo)*i/3;
-  svg+=`<path d="M${left} ${y(value)}H${right}" fill="none" stroke="#e2e9eb" stroke-dasharray="3 3"/><text x="${W-1}" y="${y(value)+4}" font-size="11.5" text-anchor="end" fill="#718191">$${value.toFixed(high-low<4?2:1)}</text>`;
+const periods=[[0,'전후'],[11,'2주'],[22,'1개월'],[65,'3개월']];
+const signLabel=v=>v>0?'상승':v<0?'하락':'보합';
+const flowReason={awaiting_observations:'관측 대기',insufficient_history:'이전 종가 부족',missing:'거래일 누락',invalid:'가격 자료 오류'};
+const hasSpy=flow=>[flow.benchmark.pre,flow.benchmark.post].some(s=>s.status==='complete');
+const pp=value=>value!==0 && Math.abs(value)<0.005?(value>0?'+':'−')+Math.abs(value).toPrecision(2)+'%p':pct(value)+'p';
+function spySide(ref){
+ if(ref.status==='self'||ref.status==='unavailable')return '';
+ if(ref.status!=='complete')return `<div class="spyRows spyMissing">${ref.status==='missing'?'SPY 종가 누락':'SPY 종가 중복 또는 오류'}</div>`;
+ return `<div class="spyRows">
+  <div><span>SPY 수익률</span><b>${pct(ref.pct_change)}</b></div>
+  <div><span>SPY 대비</span><b class="spyGap ${tone(ref.excess_pp)}">${pp(ref.excess_pp)}</b></div></div>`;
+}
+function spySummary(flow){
+ if(!hasSpy(flow))return '';
+ const key=flow.benchmark.post.status==='complete'?'post':'pre';
+ const {pct_change:spy,excess_pp:gap}=flow.benchmark[key], value=flow[key].pct_change;
+ const ticker=esc(flow.ticker), period=(key==='post'?'발표 후':'발표 전')+' '+flow.horizon_sessions+'거래일';
+ const amount=Math.abs(gap)<.005?'0.01%p 미만':money(Math.abs(gap))+'%p';
+ let message;
+ if(gap===0)message=`${ticker}와 SPY의 수익률이 같았어요.`;
+ else if(Math.abs(gap)<.005)message=`${ticker}와 SPY의 수익률 차이는 0.01%p 미만이에요.`;
+ else if(value<0 && spy<0)message=`${ticker}의 하락 폭이 SPY보다 ${amount} ${gap>0?'작았어요':'컸어요'}.`;
+ else if(value>0 && spy>0)message=`${ticker}의 상승 폭이 SPY보다 ${amount} ${gap>0?'컸어요':'작았어요'}.`;
+ else message=`${ticker} 수익률이 SPY보다 ${amount} ${gap>0?'높았어요':'낮았어요'}.`;
+ return `<div class="spySummary"><b>${period}</b> ${message}</div>`;
+}
+function spyLegend(flow){
+ return `<div class="spyLegend"><span>${esc(flow.ticker)}</span><span>SPY</span></div>`;
+}
+const spyHint='각 구간의 첫 종가를 기준으로 누적 수익률을 계산해요.';
+function spyReport(flow){
+ return hasSpy(flow)?`<div class="spyPrint"><div class="flowTools"><b>구간별 누적 수익률</b>${spyLegend(flow)}</div>
+  ${window.etfBenchmarkPlot.report(flow)}<p class="spyHint">${spyHint}</p></div>`:'';
+}
+function flowHeader(flow){
+ if(!flow.baseline_date){
+  const reason=flow.status==='no_prior_close'?'기사 시각까지 확인된 종가가 없어요.':
+   flow.status==='missing'?'기준일의 종가가 빠져 있어요.':'기준 기사와 가격 기록이 일치하지 않아요.';
+  return `<div class="flowEmpty"><b>전후 비교 보류</b><p>${reason}</p></div>`;
  }
- const ticks=Math.min(series.length,W<480?4:6);
- for(let i=0;i<ticks;i++){
-  const at=Math.round(i*(series.length-1)/(ticks-1));
-  svg+=`<text x="${x(at)}" y="${H-3}" fill="#718191" text-anchor="${i?'middle':'start'}" font-size="11.5">${short(series[at][0])}</text>`;
+ const n=flow.horizon_sessions;
+ function side(key,label,count){
+  const s=flow[key], done=s.status==='complete';
+  return `<div class="flowSide ${key}"><div class="flowLabel">${label} ${n}거래일</div>
+    ${done?`<strong class="${tone(s.pct_change)}">${pct(s.pct_change)}</strong>
+    <div class="flowDates">${dot(s.start_date)} – <span class="${s.start_date.slice(0,4)===s.end_date.slice(0,4)?'sameYear':''}">${s.end_date.slice(0,4)}.</span>${short(s.end_date)}</div>
+    <div class="flowPrices">$${money(s.start_price)} → $${money(s.end_price)}</div>${spySide(flow.benchmark[key])}`:
+    `<b class="flowWait">${flowReason[s.status]}</b><div class="flowDates">확인한 구간 ${count}/${n}거래일</div>`}</div>`;
  }
- svg+=`<rect x="${sx}" width="${right-sx}" y="${y0-6}" height="${bottom-y0+6}" fill="#e3f6ee"/>
- <path d="${path} L${right},${bottom} H${left} Z" fill="url(#area)"/>
- <path d="${path}" fill="none" stroke="#008767" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.45"/>`;
- if(start>=0){
-  const tx=Math.min(Math.max(sx-52,0),W-105);
-  svg+=`<path d="M${sx} 25V${bottom}" stroke="#168b73" stroke-width="1.25" stroke-dasharray="4 3"/>
-  <rect x="${tx}" y="1" width="104" height="23" rx="6" fill="#e0f4ec"/><text x="${tx+52}" y="17" font-size="11.5" font-weight="600" text-anchor="middle" fill="#006956">직전 종가 ${short(stock.start_date)}</text>
-  <circle cx="${sx}" cy="${y(series[start][1])}" r="4.2" fill="white" stroke="#007962" stroke-width="2.4"/>`;
- }
- svg+=`<circle cx="${right}" cy="${y(series.at(-1)[1])}" r="5.3" fill="#008767" stroke="white" stroke-width="2"/>
- <g id="marker" visibility="hidden"><path d="M0 ${y0}V${bottom}" stroke="#486379" stroke-dasharray="2 2"/><circle r="4.2" fill="#172a39" stroke="white" stroke-width="1.5"/></g></svg><div class="tip" id="tip" hidden></div>`;
- el.innerHTML=svg;
- let cursor=series.length-1;
- function show(i){
-  cursor=Math.min(Math.max(0,i),series.length-1);
-  const mark=$('marker'),tip=$('tip'),row=series[cursor];
-  mark.setAttribute('transform','translate('+x(cursor)+' 0)');mark.lastChild.setAttribute('cy',y(row[1]));
-  mark.setAttribute('visibility','visible');
-  tip.hidden=false;tip.textContent=dot(row[0])+' · $'+money(row[1]);
-  tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,x(cursor)-tip.offsetWidth/2))+'px';
-  tip.style.top=Math.max(0,y(row[1])-53)+'px';
- }
- el.onpointermove=e=>show(Math.round((e.clientX-el.getBoundingClientRect().left-left)*(series.length-1)/(right-left)));
- el.onpointerleave=el.onblur=()=>{$('marker').setAttribute('visibility','hidden');$('tip').hidden=true};
- el.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(cursor+(e.key==='ArrowLeft'?-1:1))}};
+ const direction=flow.direction ? `<b class="flowDirection">${signLabel(flow.pre.pct_change)} → ${signLabel(flow.post.pct_change)}</b>` : '';
+ return `<div class="flowTitle"><b>기사 전후 수익률</b>${direction}</div>
+  <div class="flowPair">${side('pre','발표 전',flow.available_pre_sessions)}${side('post','발표 후',flow.available_post_closes)}</div>${spySummary(flow)}`;
+}
+function flowDetails(flow,report=false){
+ if(!flow.baseline_date)return '';
+ const stamp=ny(flow.event_at), day=stamp.slice(0,10), time=stamp.slice(11);
+ const intraday=time>='09:30' && time<'16:00' && Object.values(data.prices).some(rows=>rows.some(row=>row[0]===day));
+ const timing=intraday?'장중에 나온 기사여서 발표 후 수익률에는 당일 발표 전 움직임도 포함돼요.':
+  '발표 후 수익률은 기사 시각까지 확인된 마지막 종가에서 출발해요.';
+ const showSpy=hasSpy(flow), ticker=esc(flow.ticker);
+ const rows=flow.points.map(({offset,date,price})=>{
+   const {pre,post}=flow.benchmark;
+   const spy=offset===0?pre.prices.at(-1)??post.prices[0]:
+     offset<0?pre.prices[flow.horizon_sessions+offset]:post.prices[offset];
+   return `<tr${offset===0?' class="flowBase"':''}>
+    <th scope="row">${offset===0?'직전 종가':Math.abs(offset)+'거래일 '+(offset<0?'전':'후')}</th>
+    <td>${dot(date)}</td><td>$${money(price)}</td>${showSpy?`<td>${spy==null?'—':'$'+money(spy)}</td>`:''}</tr>`;
+ }).join('');
+ const formula=showSpy?`<p>SPY 대비는 ${ticker} 수익률에서 같은 기간의 SPY 수익률을 뺀 값이에요. 차이는 반올림 전에 계산해요.</p>`:'';
+ return `<div class="flowNote"><b>기사 발표 ${dot(stamp)} ${time} · 뉴욕${intraday?' 장중':''}</b>
+  <p>${timing} 뉴욕 16시 마감을 가정해요.</p>${formula}</div>
+  <details class="flowDaily"${report?' open':''}><summary>일별 수정 종가 ${flow.points.length}개</summary>
+  <table aria-label="${ticker} 기사 직전 종가 기준 거래일별 가격"><thead><tr><th>시점</th><th>거래일</th><th>${ticker}</th>${showSpy?'<th>SPY</th>':''}</tr></thead><tbody>${rows}</tbody></table>
+  ${showSpy && (!flow.benchmark.pre.prices.length||!flow.benchmark.post.prices.length)?'<p class="spyHint">SPY 종가는 비교가 끝난 구간에만 표시해요.</p>':''}</details>`;
+}
+function movementText(flow){
+ if(!flow.direction)return '';
+ const days=flow.horizon_sessions;
+ const change=s=>s.pct_change===0?'보합':money(Math.abs(s.pct_change))+'% '+signLabel(s.pct_change);
+ return `${flow.ticker}의 기사 직전 종가 기준으로 앞선 ${days}거래일은 ${change(flow.pre)}, 뒤이은 ${days}거래일은 ${change(flow.post)}으로 마감했어요.`;
 }
 let watcher;
 const isComplete=s=>s.status==='complete' && Number.isFinite(s.pct_change);
-const periods=[[11,'2주'],[22,'1개월'],[65,'3개월']];
-function movementText(stock,days){
- if(!isComplete(stock))return '';
- const diff=Math.abs(stock.end_price-stock.start_price);
- const dir=stock.pct_change>0?'상승':stock.pct_change<0?'하락':'보합';
- const brief=stock.pct_change===0?'이전과 같은 가격으로 마감했어요.':`주당 ${money(diff)}달러(${money(Math.abs(stock.pct_change))}%) ${dir}했어요.`;
- return `${stock.ticker} 가격은 기준 기사 발표 후 ${days}거래일 동안 ${brief}`;
-}
-function benchmark(stock){
- const value=window.etfInsights.compareSpy(data.prices,stock);
- return value?spyComparison(value.spyPct,value.excessPp):'';
-}
+
+
 function spyComparison(spyPct,excessPp){
- return `<div class="benchmark"><span>같은 기간 SPY <b>${pct(spyPct)}</b></span>
-  <span>SPY 대비 <b class="${tone(excessPp)}">${pct(excessPp)}p</b></span></div>`;
+ return `<div class="benchmark"><span>발표 후 같은 기간 SPY <b>${pct(spyPct)}</b></span>
+  <span>SPY 대비 <b class="${tone(excessPp)}">${pp(excessPp)}</b></span></div>`;
 }
 function pastBenchmark(ticker,row){
  if(ticker==='SPY')return '';
- if(!Number.isFinite(row.spy_pct)||!Number.isFinite(row.excess_pp))
+ if(!window.historyStats.validPair(row))
   return '<p class="mini">같은 기간의 SPY 가격 자료가 부족해요.</p>';
  return spyComparison(row.spy_pct,row.excess_pp);
 }
-function historyStats(stock,days){
+const excessHistory=window.createExcessHistory({esc,dot,pct,pp});
+function historyHeading(stock){
+ if(stock.event_class)return '과거 금리 사례';
+ return stock.history_event?'같은 유형의 과거 사례':'종목 참고 자료';
+}
+function historyScope(stock){
+ if(stock.event_class)return '';
+ const label=stock.history_event?.label;
+ const excerpt=stock.history_event?.basis==='excerpt';
+ return label?`<div class="historyScope"><span>${excerpt?'기준 기사 · 요약문':'제목 기준'}</span><b>${esc(label)}</b>${excerpt?'<span class="leadProof">'+esc(stock.history_event.evidence)+'</span>':''}</div>`:
+   '<div class="historyScope broad">제목과 요약문에서 유형을 구분하기 어려워요. 종목과 검색어로 찾은 서로 다른 사건이 섞일 수 있어요.</div>';
+}
+function historyStats(stock,days,report=false){
  const stats=stock.historical_stats||window.historyStats.summarize(stock.historical_evidence||[]);
  if(!stats.n)return '';
  const directions=[['up','상승'],['flat','보합'],['down','하락']];
@@ -406,34 +454,34 @@ function historyStats(stock,days){
  const bar=stats.small_sample?'':`<div class="directionBar" aria-hidden="true">${directions.map(([key])=>
   `<span class="${key}" style="width:${Number(stats[key+'_pct'])}%"></span>`).join('')}</div>`;
  const metrics=[['평균',stats.mean_pct],['중앙값',stats.median_pct],['최저',stats.min_pct],['최고',stats.max_pct]];
- const spy=stock.ticker==='SPY'?'':`<div class="spyAverage"><dt>SPY 대비 평균 <small>${stats.spy_n}개 구간</small></dt>
-  <dd class="${tone(stats.mean_excess_pp)}">${stats.spy_n?pct(stats.mean_excess_pp)+'p':'자료 부족'}</dd></div>`;
+
  return `<section class="card historyStats">
-  <div class="statsTitle"><h3>과거 유사 사례 통계</h3><span class="historyCount">유효 구간 ${stats.n}개</span>
+  <div class="statsTitle"><h3>${esc(stock.ticker)} · ${stock.history_event || stock.event_class?'과거 사례 통계':'종목 참고 통계'}</h3><span class="historyCount">유효 구간 ${stats.n}개</span>
    <span class="mini">기사 후 ${days}거래일 수익률 · 중복 기간 제외</span></div>
+  ${historyScope(stock)}
   <div class="statsBody"><div class="directions">${bar}<div class="directionCounts">${counts.join(' ')}</div></div>
-   <dl class="returns">${metrics.map(([label,v])=>`<div><dt>${label}</dt><dd class="${tone(v)}">${pct(v)}</dd></div>`).join('')}${spy}</dl>
+   <dl class="returns">${metrics.map(([label,v])=>`<div><dt>${label}</dt><dd class="${tone(v)}">${pct(v)}</dd></div>`).join('')}</dl>
   </div>
   ${stats.small_sample?'<p class="sampleNote smallSample"><b>표본 부족</b> 구간이 10개 미만이라 한두 사례만으로도 평균과 비율이 크게 달라질 수 있어요.</p>':''}
   ${stats.concentrated?`<p class="sampleNote concentrated"><b>시기 편중</b> ${stats.n}개 중 ${stats.peak_n}개가 ${esc(stats.peak_month.slice(0,4))}년 ${Number(stats.peak_month.slice(5))}월에 시작해 당시 시장 상황의 영향을 크게 받을 수 있어요.</p>`:''}
-  <p class="mini sampleLimit">기사의 관련 표현으로 고른 최대 30개 구간이에요. 종목만 검색하면 여러 주제가 섞일 수 있어요. 과거 상승 비율로 향후 상승 확률을 예측할 수 없어요.</p>
+  ${excessHistory.panel(stock,days,report)}
+  <p class="mini sampleLimit">${stock.history_event?'같은 유형이라도 원인과 시장 상황은 다를 수 있어요. ':''}과거 비율은 앞으로 오르거나 SPY를 웃돌 확률을 뜻하지 않아요.</p>
  </section>`;
 }
 function historyList(stock){
  const rows=stock.historical_evidence||[];
  const toggle=rows.length>3?`<button id="historyToggle" aria-expanded="false" aria-controls="historyList">전체 ${rows.length}개 보기</button>`:
   `<span class="tiny">${rows.length}개 구간</span>`;
- return `<div class="compare"><h3>${ico('clock')}과거 유사 사례${toggle}</h3>
+ return `<div class="compare"><h3>${ico('clock')}${historyHeading(stock)}${toggle}</h3>
+  ${historyScope(stock)}
   <div id="historyList">${rows.length?rows.map((v,i)=>{
    const end=v.start_date.slice(0,4)===v.end_date.slice(0,4)?short(v.end_date):dot(v.end_date);
    return `<button class="historyrow" data-comparison="${i}"><span>${dot(v.start_date)} – ${end}</span><b class="${tone(v.pct_change)}">${pct(v.pct_change)}</b>${ico('chevron')}</button>`;
-  }).join(''):`<p class="mini">${emptyHistory(stock.event_class)}</p>`}</div></div>`;
+  }).join(''):`<p class="mini">${emptyHistory(stock)}</p>`}</div></div>`;
 }
+const mentionLabels={title:'제목에 코드 언급',excerpt:'발췌문에 코드 언급',indirect:'관련 키워드',other_product:'다른 상품명에만 코드 등장'};
 function matchLabel(ticker,hit){
- if(!hit || !ticker)return '';
- if(window.directTickers(hit.title||'').includes(ticker))return '제목에 코드 언급';
- if(window.directTickers(hit.text||hit.summary||'').includes(ticker))return '발췌문에 코드 언급';
- return '관련 키워드';
+ return hit&&ticker?mentionLabels[mention(ticker,hit)]:'';
 }
 function rateLabel(event){
  if(!event)return '';
@@ -449,7 +497,9 @@ function rateContext(event){
  const label=rateLabel(event);
  return label?`<div class="rateClass"><small>기사 분류</small> <strong>${label}</strong></div>`:'';
 }
-function emptyHistory(event){
+function emptyHistory(stock){
+ const event=stock.event_class;
+ if(stock.history_event)return '같은 유형의 기사 중 가격을 비교할 수 있는 구간이 없어요. 다른 유형은 포함하지 않았어요.';
  if(!event)return '가격 비교가 가능한 과거 사례가 없어요.';
  if(event.kind==='unclear')return '제목과 발췌문만으로는 금리 관련 맥락이 불분명해 과거 사례 비교를 생략했어요.';
  if(event.bank==='other')return '여러 기관이 언급됐거나 개별 분류를 지원하지 않는 기관이라 과거 비교를 생략했어요.';
@@ -472,22 +522,120 @@ function rationale(stock){
  const rule=stock.manual?'목록에서 직접 고른 기사예요.':
   current.params.lookbackDays?explanation+' 상위 12건에서 종목과 질문에 맞는 정도가 같으면 최신 기사를 골라요.':
   '관련도 상위 12건 중 종목과 연결되는 표현이 제목에 있는 최신 기사를 우선해요. 제목에 없으면 발췌문까지 찾아요.';
- const evidence=matchLabel(ticker,hit||ev)==='관련 키워드'?
-  `${headline?'제목':'발췌문'}의 주제와 연결했어요. 이 기사에 ${esc(ticker)} 코드는 확인되지 않아요.`:
-  `기사에서 ${esc(ticker)} 코드를 확인했어요.`;
+  const code=mention(ticker,hit||ev);
+  const evidence=code==='other_product'?'QQQ는 다른 상품명에만 등장해요. 이 기사가 다루는 상품을 확인해 주세요.':
+   code==='indirect'?`${headline?'제목':'발췌문'}의 주제와 연결했어요. 수록된 부분에서 ${esc(ticker)} 코드는 확인되지 않아요.`:
+   `기사에서 ${esc(ticker)} 코드를 확인했어요.`;
  const showEvidence=stock.manual||!current.params.lookbackDays||tier!==0;
  const context=stock.event_class?' 금리 유형은 제목과 발췌문에서 추정했어요. 향후 금리나 수익률을 예측하지 않아요.':'';
  return `${rule}${showEvidence?' '+evidence:''}${keywords.length?' 일치한 검색어는 '+esc(keywords.join(', '))+' 등이에요.':''} 발표 시각은 뉴욕 기준 ${esc(ny(stock.event_at))}이에요.${context}`;
 }
-function sameSource(hit,event){
- return !!event && (hit.url ? hit.url===event.url :
-    hit.title===event.title && Date.parse(hit.date)===Date.parse(event.date));
+function evidencePanel(stock,params,result){
+ const {source,code,weak,topics,prices,history,reports}=window.etfEvidence.review(data,params,result,stock);
+ const topicText=topics.length?'질문과 일치한 주제 · '+topics.join(', '):'';
+ const linkDetail=weak?'관련성이 낮을 수 있어요. 기사에서 상품을 확인하세요.':
+  code==='indirect'?'종목 코드가 확인되지 않아요.':topicText?'':'제목과 발췌문 기준';
+ const item=(title,value,detail,warn=false)=>`<div><dt>${esc(title)}</dt><dd${warn?' class="caution"':''}>${esc(value)}</dd><dd class="mini">${esc(detail)}</dd></div>`;
+ const origin=synthetic?'합성 데이터':{original:'원문 주소 수록',portal:'네이버 링크만 수록',saved:'저장 링크만 수록',missing:'기사 주소 없음'}[source.kind];
+ const price={
+  verified:['변동률 일치',`기사 직전과 ${params.horizon}거래일 후 수정 종가로 재계산`],
+  awaiting_observations:['종가 관측 중',`기사 이후 ${prices.available}개 관측 · 총 ${params.horizon}개 필요`],
+  no_prior_close:['기준 종가 없음','기사 직전 종가가 없어 비교할 수 없어요.'],
+  mismatch:['계산 결과 확인 필요','기사 시각 또는 가격 구간이 수록 자료와 맞지 않아요.']
+ }[prices.status];
+ const notes=[];
+ if(stock.history_event)notes.push(esc(stock.history_event.label));
+ else if(!stock.event_class)notes.push('종목 참고 · 여러 사건이 섞일 수 있음');
+ if(!history.n)notes.push('비교할 구간 없음');
+ if(history.small_sample)notes.push('표본 10개 미만');
+ if(history.concentrated)notes.push(`시기 편중 · ${history.peak_month}에 ${history.peak_n}개 시작`);
+ const extra=reports.others.length?`<details class="related matchingReports"><summary>같은 수치를 다룬 다른 기사 ${reports.others.length}건</summary>
+  <p class="mini">기준 기사 포함 원문 도메인 ${reports.domains}개 · 보도 간 독립성은 확인하지 않았어요.</p>
+  <ul>${reports.others.map(h=>`<li>${titleLink(h)} <span class="mini">${sourceLabel(h)}</span></li>`).join('')}</ul></details>`:'';
+ return `<section class="card evidenceReview"><h3>분석 근거</h3><dl>
+  ${item('기준 기사',origin,source.host?source.host+(source.href.startsWith('http:')?' · HTTP':''):(synthetic?'가상 기사에는 원문 링크가 없어요.':'등록된 주소가 없어요.'),!synthetic&&!source.original)}
+  ${item(stock.ticker+' 연결 근거',mentionLabels[code],[topicText,linkDetail].filter(Boolean).join(' '),weak)}
+  ${item('가격 검산',...price,prices.status!=='verified')}
+  ${item('과거 표본',history.n+'개 구간',notes.join(' · ')||'수익률 계산 기간 중복 제외',!history.n || history.small_sample || history.concentrated || (!stock.history_event && !stock.event_class))}
+ </dl>${extra}<p class="mini">${stock.event_sources.length>1?'같은 시각에 선택된 기사 중 첫 기사를 기준으로 표시해요. ':''}저장된 자료로 점검했어요. 링크 접속 여부, 기사 내용의 진위, 가격 변동과의 인과관계는 확인하지 않았어요.</p></section>`;
 }
+// Only the selected article supplies dates. Additional funds use cached closes only.
+function editPeers(){
+ if($('output').getAttribute('aria-busy')==='true')return;
+ const {params,result,extra}=current;
+ const base=window.etfAligned.members(params,result);
+ const choices=funds.filter(t=>!base.includes(t)).sort();
+ modal('같은 기간에 비교할 ETF',`<p>기본 종목 <b>${esc(base.join(', '))}</b>에 비교할 종목을 더할 수 있어요. 기준 기사는 유지하고 같은 거래일의 가격만 비교해요.</p>
+ <form id="peerForm"><div class="peerOptions">${choices.map(t=>`<label title="${esc(data.profiles[t])}"><input type="checkbox" name="peer" value="${esc(t)}" ${extra.includes(t)?'checked':''}>${esc(t)}</label>`).join('')}</div>
+ <div class="actions"><button type="button" id="clearPeers" class="nav">추가 선택 해제</button><button type="submit" class="primary">적용</button></div></form>`);
+ const form=$('peerForm');
+ $('clearPeers').onclick=()=>form.querySelectorAll('input').forEach(el=>el.checked=false);
+ form.onsubmit=e=>{
+  e.preventDefault();
+  current.extra=new FormData(form).getAll('peer');
+  closeModal();
+  drawStock();
+  $('editPeers')?.focus({preventScroll:true});
+  $('result').scrollIntoView({block:'start'});
+ };
+}
+function peerButton(comparing){
+ if(window.etfAligned.members(current.params,current.result).length>=funds.length)return '';
+ return `<button class="pickArticle" id="editPeers" aria-haspopup="dialog">${comparing?'비교 종목 편집':'+ 종목 비교'}</button>`;
+}
+function alignedPanel(c,stock,report=false){
+ if(!c)return '';
+ const {anchor,horizon_sessions:days,rows,status}=c;
+ const name=esc(anchor), ready=status==='complete';
+ const period=ready?`${dot(c.start_date)} – ${dot(c.end_date)} · ${days}거래일`:`${days}거래일 · 비교 보류`;
+ const header=`<div class="alignedHeading"><h3>같은 기간 ETF 비교</h3><span class="anchorLabel">${name} 기사 기준</span>${report?'':peerButton(true)}</div>
+  <div class="alignedDates">${period}<span>기사 발행 ${esc(ny(c.event_at))} · 뉴욕</span></div>`;
+ if(!ready){
+  const peers=window.etfAligned.members(current.params,current.result,current.extra).filter(t=>t!==anchor);
+  const reason={
+   awaiting_observations:`기사 이후 종가가 ${stock.available_post_event_closes||0}개 모였어요. ${days}개가 필요해요.`,
+   no_prior_close:'기사 직전 종가가 없어요.',
+   mismatch:'기사 시각이나 가격 구간이 수록 자료와 맞지 않아 비교를 중단했어요.'
+  }[status];
+  const alt=report?-1:current.result.stocks.findIndex(s=>s!==stock && isComplete(s));
+  const change=alt<0?'':`<button class="pickArticle" data-anchor="${alt}">${esc(current.result.stocks[alt].ticker)} 기사로 비교</button>`;
+  return `<section class="card aligned" data-status="${status}">${header}
+   <p class="alignedNote">비교 대상 · ${esc(peers.join(', '))}</p>
+   <div class="waitForPrices"><span>${esc(reason)} ${report?'':alt<0?'더 이른 기사를 선택해 보세요.':'다른 기사를 선택하면 기준일도 바뀌어요.'}</span>${change}</div></section>`;
+ }
+ const largest=Math.max(...rows.map(row=>Math.abs(row.pct_change||0)))||1;
+ const reason={missing:'시작일 또는 종료일 종가 없음',misaligned:'중간 거래일 불일치',invalid:'종가 중복 또는 오류'};
+ const body=rows.map(row=>{
+  const base=row.ticker===anchor;
+  const label=`<th scope="row" title="${esc(data.profiles[row.ticker]||row.ticker)}">${esc(row.ticker)}</th>`;
+  if(row.status!=='complete')return `<tr>${label}<td colspan="4" class="priceIssue">${reason[row.status]}</td></tr>`;
+  const change=row.pct_change, gap=row.difference_pp;
+  const bar=`<span class="returnTrack"><span class="${tone(change)}" style="width:${Math.abs(change)/largest*50}%"></span></span>`;
+  return `<tr class="${base?'baseRow':''}">${label}
+   <td class="pairPrices">$${money(row.start_price)} <span>→</span> $${money(row.end_price)}</td>
+   <td aria-hidden="true" class="barCell">${bar}</td><td class="returnValue ${tone(change)}">${pct(change)}</td>
+   <td class="gapValue ${tone(gap)}">${base?'기준':pct(gap)+'p'}</td></tr>`;
+ }).join('');
+ return `<section class="card aligned" data-status="complete">${header}
+  <table aria-label="${name} 기사 기준 ${days}거래일 수익률"><thead><tr><th scope="col">종목</th>
+   <th scope="col" class="pairPrices">수정 종가 · 시작 → 종료</th><th class="barCell" aria-hidden="true">0%</th>
+   <th scope="col">수익률</th><th scope="col">${name} 대비</th></tr></thead><tbody>${body}</tbody></table>
+  <p class="alignedNote">각 종목 수익률에서 ${name} 수익률을 뺀 뒤 소수 둘째 자리까지 반올림했어요. ${name!=='SPY' && rows.some(r=>r.ticker==='SPY')?'전후 차트의 SPY 대비 값은 두 종목을 빼는 순서가 반대예요.':'다른 종목은 같은 기간의 가격만 비교해요.'}</p></section>`;
+}
+
 function drawStock(){
  if(watcher)watcher.disconnect();
  const {result,params}=current, stock=result.stocks[selection], tabs=$('tickers');
- tabs.innerHTML=result.stocks.length>1?result.stocks.map((s,i)=>`<button data-stock="${i}" aria-pressed="${i===selection}" class="${i===selection?'selected':''}">${esc(s.ticker)} ${isComplete(s)?pct(s.pct_change):'자료 부족'}</button>`).join(''):'';
- tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{selection=Number(b.dataset.stock);drawStock();sourceList(expandedSources)});
+ tabs.innerHTML=result.stocks.length>1?'<span class="tabHint">기준 기사</span>'+result.stocks.map((s,i)=>
+  `<button data-stock="${i}" aria-pressed="${i===selection}" class="${i===selection?'selected':''}">${esc(s.ticker)} <span>${dot(ny(s.event_at))}${isComplete(s)?'':' · 관측 대기'}</span></button>`).join(''):'';
+ function selectStock(i){
+  selection=i;current.activeStock=i;
+  drawStock();sourceList(expandedSources);
+  const tab=tabs.querySelector('[aria-pressed="true"]');
+  tab?.focus({preventScroll:true});
+  tab?.scrollIntoView({block:'nearest',inline:'nearest'});
+ }
+ tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>selectStock(Number(b.dataset.stock)));
  if(!stock){
   $('insight').hidden=true;
   if(result.reason==='no_recent_match'){
@@ -502,31 +650,37 @@ function drawStock(){
   $('result').innerHTML=`<div class="card empty"><h3>${heading}</h3><p>${hint}</p><button id="pick" class="nav outline">분석 가능한 종목 보기</button></div>`;
   $('pick').onclick=()=>$('coverage').click();return;
  }
- const ok=isComplete(stock), days=params.horizon, event=stock.event_sources[0];
- $('insight').textContent=movementText(stock,days);
- $('insight').hidden=!ok;
+ const flow=window.etfEventFlow.analyze(data,params,stock);
+ const ok=flow.post.status==='complete', days=params.horizon, event=stock.event_sources[0];
+ const comparison=window.etfAligned.compare(data,params,result,stock,current.extra);
+ $('insight').textContent=movementText(flow);
+ $('insight').hidden=!flow.direction;
  const hist=stock.historical_evidence || [];
  const company=data.profiles[stock.ticker]||stock.ticker;
- const caption=ok?`${days}거래일 변동률`:'';
  const ranges=periods.map(([n,label])=>`<button data-span="${n}" class="${n===span?'selected':''}" aria-pressed="${n===span}">${label}</button>`).join('');
  const title=`<div class="row stock"><div class="stockmark">${esc(stock.ticker[0])}</div>
- <div class="stockinfo"><h3>${esc(stock.ticker)}</h3><span class="company" title="${esc(company)}">${esc(company)}</span></div></div>`;
- const observed=data.prices[stock.ticker].filter(p=>p[0]<=params.priceDate);
- const last=observed.at(-1), hasChart=ok || observed.length>1;
- const value=ok?`<strong class="${tone(stock.pct_change)}">${pct(stock.pct_change)}</strong><span>${caption}</span>`:
-  last?`<strong>$${money(last[1])}</strong><span>${dot(last[0])} 수정 종가</span>`:'';
- const chart=`<div class="movement">${value}${hasChart?`<div class="ranges" role="group" aria-label="차트 표시 범위">${ranges}</div>`:''}</div>`+
-  (hasChart?`<div class="plot" id="plot" tabindex="0" role="img" aria-label="${esc(stock.ticker)} 수정 종가 추이. 좌우 방향키로 종가 확인"></div>`:'');
- const graph=chart+(ok?`<div class="prices"><div><span>기사 직전 종가<time>${dot(stock.start_date)}</time></span><b>$${money(stock.start_price)}</b></div>${ico('arrow')}
- <div><span>${days}거래일 후 종가<time>${dot(stock.end_date)}</time></span><b>$${money(stock.end_price)}</b></div></div>${benchmark(stock)}`:
- `<div class="pending"><div><b>${days}거래일 변동률 관측 대기</b><p>${stock.status==='awaiting_observations'?'기사 발표 후 종가가 '+(stock.available_post_event_closes||0)+'개 확인됐어요. '+days+'개가 모이면 비교할 수 있어요.':'기사 직전 종가를 확인할 수 없어요.'}</p></div><button class="nav outline" id="earlier">기준일 변경</button></div>`);
- $('result').innerHTML=`<section class="card chart">${title}${graph}</section>
+ <div class="stockinfo"><h3>${esc(stock.ticker)}</h3><span class="company" title="${esc(company)}">${esc(company)}</span></div>${comparison?'':peerButton(false)}</div>`;
+ const hasChart=flow.points.length>0;
+ const history=(data.prices[stock.ticker]||[]).filter(([date,price])=>date<=flow.points.at(-1)?.date && Number.isFinite(price) && price>0);
+ const canCompare=hasSpy(flow);
+ const modes=canCompare?`<div class="plotModes" role="group" aria-label="차트 종류">
+   <button data-view="price">종가 · USD</button><button data-view="spy">SPY 비교</button></div>`:'<span>수정 종가 · USD</span>';
+ const chart=hasChart?`<div class="flowTools">${modes}<div class="ranges" role="group" aria-label="차트 표시 범위">${ranges}</div>
+   ${canCompare?spyLegend(flow):''}</div>
+   <div class="plot" id="plot" tabindex="0" role="img"></div>
+   <p class="spyHint" id="spyHint" hidden>${spyHint}</p>`:'';
+ const graph=flowHeader(flow)+chart+flowDetails(flow)+(ok?'':
+  `<div class="pending"><span class="mini">${flow.post.status==='awaiting_observations'?'이전 기사로 바꾸면 더 긴 구간을 확인할 수 있어요.':'다른 기준일을 선택해 보세요.'}</span><button class="nav outline" id="earlier">기준일 변경</button></div>`);
+ $('result').innerHTML=`${alignedPanel(comparison,stock)}<section class="card chart">${title}${graph}</section>
  <aside class="card details"><h3>${ico('news')}기준 기사<span class="tiny">${ny(stock.event_at).slice(11)} · 뉴욕</span></h3>
  <div class="evidence">${matchLabel(stock.ticker,(result.relatedPool||result.hits).find(h=>sameSource(h,event))||event)} · ${periodText(params)}</div>
  ${rateContext(stock.event_class)}${article(event)}
  <div class="why"><details><summary>${stock.manual?'직접 선택한 기사':'이 기사를 선택한 이유'}</summary><p>${rationale(stock)}</p></details>
  ${stock.manual?'<button class="pickArticle" id="restoreArticle">자동 선택으로</button>':''}</div>
- ${historyList(stock)}</aside>${historyStats(stock,days)}`;
+ ${historyList(stock)}</aside>${evidencePanel(stock,params,result)}${historyStats(stock,days)}`;
+ if($('editPeers'))$('editPeers').onclick=editPeers;
+ const alternate=$('result').querySelector('[data-anchor]');
+ if(alternate)alternate.onclick=()=>selectStock(Number(alternate.dataset.anchor));
  const toggle=$('historyToggle');
  if(toggle)toggle.onclick=()=>{
   const expanded=$('historyList').classList.toggle('expanded');
@@ -536,18 +690,37 @@ function drawStock(){
  };
  if($('restoreArticle'))$('restoreArticle').onclick=()=>changeEvent(null);
  if(hasChart){
-  plotGraph();
-  watcher=new ResizeObserver(plotGraph);watcher.observe($('plot'));
+   const el=$('plot');
+   const controls=$('result').querySelectorAll('[data-view]');
+   const render=()=>{
+    if(canCompare && compareSpyView)window.etfBenchmarkPlot.draw(el,flow);
+    else window.etfFlowPlot.draw(el,flow,history,span);
+   };
+   const modeChanged=()=>{
+    const relative=canCompare && compareSpyView;
+    controls.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.view==='spy')===relative)));
+    $('result').querySelector('.ranges').hidden=relative;
+    if(canCompare)$('result').querySelector('.spyLegend').hidden=!relative;
+    $('spyHint').hidden=!relative;
+    const desc=relative?'SPY와 구간별 누적 수익률 비교':'수정 종가 추이';
+    el.setAttribute('aria-label',`${stock.ticker} 기사 직전 종가 ${dot(flow.baseline_date)} 기준 ${desc}. 좌우 방향키로 날짜별 값 확인`);
+    render();
+   };
+   controls.forEach(b=>b.onclick=()=>{compareSpyView=b.dataset.view==='spy';modeChanged()});
+   modeChanged();
+   watcher=new ResizeObserver(render);watcher.observe(el);
   document.querySelectorAll('[data-span]').forEach(b=>b.onclick=()=>{
    span=Number(b.dataset.span);
-   document.querySelectorAll('[data-span]').forEach(v=>{const on=+v.dataset.span===span;v.classList.toggle('selected',on);v.setAttribute('aria-pressed',String(on))});plotGraph()
+   document.querySelectorAll('[data-span]').forEach(v=>{const on=+v.dataset.span===span;v.classList.toggle('selected',on);v.setAttribute('aria-pressed',String(on))});render()
   });
  }
  if(!ok)$('earlier').onclick=()=>{$('cutoff').focus();$('cutoff').showPicker?.()};
- document.querySelectorAll('[data-comparison]').forEach(b=>b.onclick=()=>{
-  const row=hist[Number(b.dataset.comparison)];
-  modal(stock.ticker+' 과거 유사 사례',`<p>${dot(row.start_date)} – ${dot(row.end_date)} · ${days}거래일 <b class="${tone(row.pct_change)}">${pct(row.pct_change)}</b></p>${pastBenchmark(stock.ticker,row)}${rateContext(row.event_class)}${row.sources.map(article).join('')}`)
- });
+ function openComparison(index){
+  const row=hist[index];
+  modal(stock.ticker+' '+historyHeading(stock),`${historyScope(stock)}<p>${dot(row.start_date)} – ${dot(row.end_date)} · ${days}거래일 <b class="${tone(row.pct_change)}">${pct(row.pct_change)}</b></p>${pastBenchmark(stock.ticker,row)}${rateContext(row.event_class)}${row.sources.map(article).join('')}`);
+ }
+ document.querySelectorAll('[data-comparison]').forEach(b=>b.onclick=()=>openComparison(Number(b.dataset.comparison)));
+ excessHistory.bind($('result'),stock,openComparison);
 }
 function changeEvent(hit){
  if($('output').getAttribute('aria-busy')==='true')return;
@@ -580,7 +753,7 @@ function sourceList(expand=false){
   const choice=active?'<span class="currentArticle">기준 기사</span>':canPick?
    `<button class="pickArticle" data-hit="${i}" aria-label="${esc(h.title)} 기준으로 선택">기준으로 선택</button>`:'';
   return `<div class="source"><span class="index">${String(i+1).padStart(2,'0')}</span>
-   <div class="sourceName">${titleLink(h)}<span class="mini">${dot(ny(h.date))} · ${esc(domain(h.url))}${canPick?' · '+matchLabel(stock.ticker,h):''}</span></div>${choice}</div>`;
+   <div class="sourceName">${titleLink(h)}<span class="mini">${dot(ny(h.date))} · ${sourceLabel(h)}${canPick?' · '+matchLabel(stock.ticker,h):''}</span></div>${choice}</div>`;
  }
  function story(group){
   if(group.length===1)return item(group[0]);
@@ -601,13 +774,16 @@ function sourceList(expand=false){
  if($('more'))$('more').onclick=()=>sourceList(!expand);
 }
 function present(view){
- current={...view,automatic:view.automatic||view.result.stocks,
+ current={...view,extra:view.extra||[],automatic:view.automatic||view.result.stocks,
   result:{...view.result,stocks:[...view.result.stocks]}};
  current.spread=window.etfInsights.spreadDates({...current.result,stocks:current.automatic});
- span=22;selection=0;controls(view.params);
+ span=0;
+ compareSpyView=/초과\s*수익률|(?:^|[^a-z0-9])spy\s*대비/i.test(view.params.question.normalize('NFKC'));
+ selection=view.activeStock??window.etfAligned.initialIndex(view.params,view.result);controls(view.params);
  $('badge').textContent=view.example?'저장 예시 · BGE-M3':(view.result.mode==='bge'?'BGE-M3 정밀 분석':view.result.mode==='graph'?'Python · LangGraph':'빠른 분석 · BM25');
  $('download').hidden=!view.result.hits.length;
  drawStock();sourceList();
+ if(/수익률\s*분포/.test(view.params.question))($('result').querySelector('.historyStats') || $('historyList')?.parentElement)?.scrollIntoView({block:'start'});
 }
 function reset(){
  preferred.lookbackDays=7;preferred.horizon=3;
@@ -621,28 +797,37 @@ function exportReport(){
  const {params:p,result:r}=current;
  const query=window.parseIntent(p.question).query;
  const hits=displayHits();
- const boxes=r.stocks.map(s=>{
-  const rows=s.historical_evidence.map(h=>`<li>${dot(h.start_date)} ~ ${dot(h.end_date)} <b>${pct(h.pct_change)}</b>${pastBenchmark(s.ticker,h)}${rateContext(h.event_class)}${h.sources.map(titleLink).join(' / ')}</li>`);
+ const ordered=[...r.stocks];
+ if(selection>0)ordered.unshift(...ordered.splice(selection,1));
+ const boxes=ordered.map(s=>{
+  const comparison=window.etfAligned.compare(data,p,r,s,current.extra);
+  const flow=window.etfEventFlow.analyze(data,p,s);
+  const rows=s.historical_evidence.map((h,i)=>`<li id="case-${esc(s.ticker)}-${i}">${dot(h.start_date)} ~ ${dot(h.end_date)} <b>${pct(h.pct_change)}</b>${pastBenchmark(s.ticker,h)}${rateContext(h.event_class)}${h.sources.map(a=>titleLink(a)+' <small>'+sourceLabel(a)+'</small>'+(a.event_evidence?'<div class="eventProof">요약문 근거 · '+esc(a.event_evidence)+'</div>':'')).join(' / ')}</li>`);
   return `<article><h2>${esc(s.ticker)} · ${esc(data.profiles[s.ticker])}</h2>
-  ${isComplete(s)?`<h3 class="${tone(s.pct_change)}">${p.horizon}거래일 ${pct(s.pct_change)}</h3><p>${dot(s.start_date)} $${money(s.start_price)} → ${dot(s.end_date)} $${money(s.end_price)}</p>`:'<p>관측 가능한 종가가 부족합니다.</p>'}
-  ${benchmark(s)}
-  <h4>기준 기사</h4>${rateContext(s.event_class)}${s.event_sources.map(article).join('')}<p>${rationale(s)}</p><p>${esc(movementText(s,p.horizon))}</p>
-  ${historyStats(s,p.horizon)}
-  <h4>과거 유사 사례 · ${rows.length}개 구간</h4>${rows.length?'<ol>'+rows.join('')+'</ol>':emptyHistory(s.event_class)}</article>`;
+  ${flowHeader(flow)}${flow.points.length?'<div class="flowPrint">'+window.etfFlowPlot.report(flow)+'</div>':''}${spyReport(flow)}${flowDetails(flow,true)}
+  ${alignedPanel(comparison,s,true)}
+  <h4>기준 기사</h4>${rateContext(s.event_class)}${s.event_sources.map(article).join('')}<p>${rationale(s)}</p><p>${esc(movementText(flow))}</p>
+  ${evidencePanel(s,p,r)}
+  ${historyStats(s,p.horizon,true)}
+  <h4>${historyHeading(s)} · ${rows.length}개 구간</h4>${rows.length?'<ol>'+rows.join('')+'</ol>':historyScope(s)+emptyHistory(s)}</article>`;
  }).join('');
  const doc=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ETF Lens · ${esc(p.question)}</title>
  <style>body{font:16px/1.7 system-ui,"Malgun Gothic",sans-serif;color:#142438;max-width:830px;margin:40px auto;padding:0 22px;word-break:keep-all;overflow-wrap:anywhere}
  h1,h2{line-height:1.35;letter-spacing:-.03em}a,header{color:#007562}a svg{width:14px;vertical-align:middle}article{border-block-start:1px solid #d4dde0;margin:24px 0}h3{font-size:25px;margin-bottom:0}.down{color:#2468cb}.up{color:#c33d49}.mini,small{font-size:13px;color:#526174}li{padding:5px 0}h4{margin-bottom:5px}.bodytext{font-size:14px;margin-top:7px}li,.article{break-inside:avoid}.benchmark,.returns,.directionCounts,.statsTitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 22px}
+ ${$('alignedStyle').textContent}
+  ${$('flowStyle').textContent}
+  ${$("excessStyle").textContent}
+ .evidenceReview{border-top:1px solid #d4dde0;break-inside:avoid}.evidenceReview h3{font-size:18px}.evidenceReview dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}.evidenceReview dt{font-size:13px;color:#526174}.evidenceReview dd{margin:0}.evidenceReview dd:not(.mini){font-weight:bold}.caution{color:#86450f}
  .historyStats{border-block:1px solid #d4dde0;padding:17px 0;break-inside:avoid}.statsTitle h3{font-size:18px;margin:0}.historyCount{color:#007562;font-weight:bold}.directionCounts{margin-top:10px}.returns dd{margin:0;font-weight:bold}.returns dt,li .benchmark{font-size:14px}.sampleNote{font-size:14px;color:#86450f;margin:6px 0}.sampleLimit{margin-bottom:0}</style></head>
- <body><header><b>ETF Lens</b> · ${synthetic?'합성 데이터 데모 · 架空のニュースと価格 · ':''}${esc($('badge').textContent)}</header><h1>${esc(p.question)}</h1><p>뉴스 기준일 ${dot(p.newsDate)} · ${periodText(p)} · 가격 관측 마감일 ${dot(p.priceDate)} · ${p.horizon}거래일</p>
- ${query===p.question?'':'<p>적용한 검색어 · '+esc(query)+'</p>'}
- ${boxes||'<p>연결되는 ETF가 없습니다.</p>'}
- <h2>검색 기사 ${hits.length}건 · ${hits===r.hits?'관련도순':'날짜 분산'}</h2><ol>${hits.map(h=>`<li>${titleLink(h)} <small>${dot(ny(h.date))}</small></li>`).join('')}</ol>
- <p><small>과거 구간은 기준 기사보다 30일 이상 앞선 기사 중 수익률 계산 기간이 겹치지 않는 구간을 골랐습니다. SPY 대비 평균은 같은 두 날짜의 SPY 자료가 있는 구간에서 수익률 차이를 평균한 값입니다. 구간이 10개 미만이면 표본 부족을, 5개 이상이면서 절반 이상이 같은 달에 시작하면 시기 편중을 표시합니다.</small></p>
+ <body><header><b>ETF Lens</b> · ${synthetic?'합성 데이터 데모 · 架空のニュースと価格 · ':''}${esc($('badge').textContent)}</header><h1>${esc(p.question)}</h1><p>뉴스 기준일 ${dot(p.newsDate)} · ${periodText(p)} · 가격 관측 마감일 ${dot(p.priceDate)} · 기사 전후 각 ${p.horizon}거래일</p>
+  ${query===p.question?'':'<p>적용한 검색어 · '+esc(query)+'</p>'}
+  ${boxes||'<p>연결되는 ETF가 없습니다.</p>'}
+ <h2>검색 기사 ${hits.length}건 · ${hits===r.hits?'관련도순':'날짜 분산'}</h2><ol>${hits.map(h=>`<li>${titleLink(h)} <small>${dot(ny(h.date))} · ${sourceLabel(h)}</small></li>`).join('')}</ol>
+ <p><small>과거 구간은 기준 기사보다 30일 이상 앞선 기사 중 수익률 계산 기간이 겹치지 않는 구간을 골랐습니다. SPY 대비 초과수익률은 ETF 수익률에서 같은 기간의 SPY 수익률을 뺀 값입니다. 분포에는 모든 거래일의 수정 종가를 두 종목 모두 확인한 구간만 사용합니다. 구간이 10개 미만이면 표본 부족을, 5개 이상이면서 절반 이상이 같은 달에 시작하면 시기 편중을 표시합니다.</small></p>
  <p><small>미국 뉴욕 정규장 16시를 기준으로 수정 종가를 비교했습니다. 시간과 날짜는 뉴욕 기준입니다. 조기 폐장과 누락 거래일은 보정하지 않습니다. 기사와 가격 변동의 인과관계는 검증하지 않았습니다.</small></p></body></html>`;
  const url=URL.createObjectURL(new Blob([doc],{type:'text/html;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;
- a.download='ETF-Lens_'+(r.stocks[0]?.ticker||'news')+'_'+p.newsDate+'_'+p.horizon+'d.html';
+ a.download='ETF-Lens_'+(ordered[0]?.ticker||'news')+'_'+p.newsDate+'_'+p.horizon+'d.html';
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 $('download').onclick=()=>{

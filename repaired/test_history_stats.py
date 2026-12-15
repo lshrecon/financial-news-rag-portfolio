@@ -10,7 +10,7 @@ import pandas as pd
 
 import app
 from data_paths import DEMO as ARCHIVE
-from history_stats import summarize_history
+from history_stats import EXCESS_NOTICE, describe_excess, summarize_excess, summarize_history
 from history_rank import words
 
 
@@ -43,11 +43,60 @@ class Summary(unittest.TestCase):
         self.assertTrue(summarize_history(rows[:5])["concentrated"])
 
 
+class ExcessDistribution(unittest.TestCase):
+    @staticmethod
+    def row(gap, month="2025-01"):
+        return dict(start_date=month + "-02", pct_change=-1 + gap, spy_pct=-1, excess_pp=gap)
+
+    def test_no_pairs_never_means_equal(self):
+        for rows in ([], [dict(start_date="2025-01-02", pct_change=-1)]):
+            stats = summarize_excess(rows)
+            self.assertEqual(stats["total"], stats["excluded"])
+            for key in ("n", "above", "equal", "below", "peak_n"):
+                self.assertEqual(stats[key], 0)
+            for key in ("above_pct", "equal_pct", "below_pct", "mean_pp",
+                        "median_pp", "min_pp", "max_pp", "peak_month"):
+                self.assertIsNone(stats[key])
+            self.assertFalse(stats["small_sample"] or stats["concentrated"])
+            self.assertNotIn("%", describe_excess("QQQ", stats))
+            self.assertEqual(describe_excess("SPY", stats), "")
+
+    def test_distribution_uses_only_valid_pairs_and_full_precision(self):
+        rows = [self.row(x) for x in (0, .001, -.001, 2)]
+        stats = summarize_excess([*rows, {**self.row(10), "spy_pct": None}])
+        self.assertEqual(stats, dict(total=5, n=4, excluded=1, above=2, equal=1, below=1,
+                                     above_pct=50, equal_pct=25, below_pct=25, mean_pp=.5,
+                                     median_pp=.0005, min_pp=-.001, max_pp=2, small_sample=True,
+                                     peak_month="2025-01", peak_n=4, concentrated=False))
+        self.assertEqual(summarize_excess(rows[:3])["median_pp"], 0)
+
+    def test_bad_or_inconsistent_values_are_excluded(self):
+        for key in ("pct_change", "spy_pct", "excess_pp"):
+            for value in (None, True, False, "1", float("nan"), float("inf"), -float("inf")):
+                self.assertEqual(summarize_excess([{**self.row(1), key: value}])["n"], 0)
+        bad = {**self.row(0), "excess_pp": 1.1e-8}
+        near = {**self.row(0), "excess_pp": 1e-8}
+        stats = summarize_excess([bad, near])
+        self.assertEqual((stats["n"], stats["above"], stats["above_pct"]), (1, 1, 100))
+
+    def test_warnings_use_valid_dates_only(self):
+        valid = [self.row(1, f"2025-0{1 + i // 5}") for i in range(10)]
+        incomplete = [{**self.row(0, "2025-03"), "spy_pct": None}] * 12
+        stats = summarize_excess(valid + incomplete)
+        self.assertEqual((stats["peak_month"], stats["peak_n"]), ("2025-02", 5))
+        self.assertTrue(stats["concentrated"])
+        self.assertFalse(stats["small_sample"])
+        partial = summarize_excess(valid[:4] + incomplete)
+        self.assertFalse(partial["concentrated"])
+        self.assertTrue(partial["small_sample"])
+        self.assertTrue(summarize_excess(valid[:5] + incomplete)["concentrated"])
+
+
 class GraphHistory(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.addClassCleanup(app.load_pipeline.cache_clear)
-        with chdir(app.HERE), patch("data_paths.get_data_dir", return_value=ARCHIVE):
+        with chdir(app.HERE), patch("data_paths.get_analysis_dir", return_value=ARCHIVE):
             cls.ns = app.load_pipeline(ARCHIVE)
 
     def doc(self, day, name, ticker="QQQ"):
@@ -84,6 +133,25 @@ class GraphHistory(unittest.TestCase):
         self.assertEqual(summarize_history(rows)["spy_n"], 1)
         self.assertIsNone(rows[1]["spy_pct"])
         self.assertIsNone(rows[2]["excess_pp"])
+
+    def test_spy_interior_gap_only_excludes_the_affected_pair(self):
+        days = pd.bdate_range("2025-02-03", periods=8)
+        docs = [self.doc(days[i], i) for i in (0, 3)]
+        data = self.prices(days)
+        interior = (data.ticker == "SPY") & (data.date_kst == days[1])
+        broken = [data[~interior], pd.concat([data, data[interior]], ignore_index=True)]
+        for value in (True, "101", None, 0, -1, float("nan"), float("inf")):
+            invalid = data.astype({"adj_close": object})
+            invalid.loc[interior, "adj_close"] = value
+            broken.append(invalid)
+        for frame in broken:
+            rows = self.history(docs, frame)
+            self.assertEqual(len(rows), 2)
+            self.assertAlmostEqual(rows[1]["pct_change"], 4)
+            self.assertIsNone(rows[1]["spy_pct"])
+            self.assertIsNone(rows[1]["excess_pp"])
+            self.assertAlmostEqual(rows[0]["spy_pct"], 100 * 2 / 103)
+            self.assertEqual(summarize_excess(rows)["n"], 1)
 
     def test_continue_beyond_thirty_ranked_docs_and_stop_at_valid_limit(self):
         days = pd.bdate_range("2025-02-03", periods=80)
@@ -132,12 +200,24 @@ class GraphHistory(unittest.TestCase):
         self.assertEqual(summary["n"], 2)
         self.assertEqual(summary["spy_n"], 2)
         self.assertEqual(summary, state["price_window_status"]["QQQ"]["historical_stats"])
+        paired = state["historical_excess"]["QQQ"]
+        self.assertEqual(paired, summarize_excess(state["historical_evidence"]["QQQ"]))
+        self.assertEqual(paired["n"], 2)
+        self.assertNotIn("historical_excess", response["stocks"][0])
+        for name in ("init_today", "attach_price_context"):
+            self.assertEqual(self.ns[name]({**state, "reranked_hits": []})["historical_excess"], {})
         self.assertIn("표본 부족", response["answer"])
         with tempfile.TemporaryDirectory() as folder:
             logs = self.ns["save_run_logs"](state, out_dir=folder)
             meta = json.loads(Path(logs["meta_json"]).read_text(encoding="utf8"))
             self.assertEqual(len(meta["pending_history"]["QQQ"]), 2)
+            self.assertEqual(meta["historical_excess"], state["historical_excess"])
             report = Path(self.ns["save_report_md"](state, out_dir=folder)).read_text(encoding="utf8")
+            self.assertIn(EXCESS_NOTICE, report)
+            self.assertIn(describe_excess("QQQ", paired), report)
+            spy_only = {**state, "historical_excess": {"SPY": summarize_excess([])}}
+            hidden = Path(self.ns["save_report_md"](spy_only, out_dir=folder)).read_text(encoding="utf8")
+            self.assertNotIn(EXCESS_NOTICE, hidden)
             for text in ["중앙값", "SPY 대비 평균", "표본 부족", "https://example.org/2"]:
                 self.assertIn(text, report)
 

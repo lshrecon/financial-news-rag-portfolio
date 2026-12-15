@@ -28,10 +28,10 @@ def history_tickers(text):
     return tuple(article_tickers(text))
 
 
-def rank_history(documents, query):
-    """Input is already limited to eligible dates, ticker, topic and event class."""
+def rank_history(documents, query, include_unmatched=False):
+    """Only a strict headline match can qualify without shared words across languages."""
     terms = set(words(query))
-    if not terms or not documents:
+    if not documents or (not terms and not include_unmatched):
         return []
     df, total, matches = Counter(), 0, []
     for doc in documents:
@@ -42,7 +42,7 @@ def rank_history(documents, query):
         length = len(tokens) + len(history_tickers(text))
         total += length
         counts = Counter(t for t in tokens if t in terms)
-        if counts:
+        if counts or include_unmatched:
             df.update(counts.keys())
             matches.append((doc, length, counts))
 

@@ -1,0 +1,74 @@
+.flowTitle,.flowTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.flowTitle{margin:19px 0 10px;font-size:15px}
+.flowDirection{color:#364e68;background:#edf2f6;padding:3px 9px;border-radius:7px;font-size:12px}
+.flowPair{display:grid;grid-template-columns:1fr 1fr;gap:10px;line-height:1.5;font-variant-numeric:tabular-nums}
+.flowSide{min-width:0;padding:13px 16px;border-radius:12px;background:#f3f5fc}
+.flowSide.post{background:#ecf8f4}
+.flowLabel{font-size:13px;color:#48559e;font-weight:650;display:flex;align-items:center;gap:6px}
+.flowLabel::before{content:"";display:block;width:14px;height:3px;border-radius:2px;background:#5867bb}
+.post .flowLabel{color:#006b56}
+.post .flowLabel::before{background:#008569}
+.flowSide strong{display:block;font-size:29px;letter-spacing:-.04em;font-weight:710;line-height:1.35;margin:2px 0 6px}
+.flowWait{display:block;font-size:19px;margin:9px 0;color:#465768}
+.flowDates,.flowPrices{color:#485b70;font-size:13px}
+.flowPrices{font-weight:560;margin-top:2px}
+.spyRows{border-top:1px solid #394c6b1a;padding-top:7px;margin-top:9px;font-size:13px;color:#46586b}
+.spyRows>div{display:flex;justify-content:space-between;gap:2px 6px;align-items:baseline;flex-wrap:wrap}
+.spyRows b{font-variant-numeric:tabular-nums;color:#31445c;font-weight:600}
+.spyRows .spyGap{font-size:16px;letter-spacing:-.02em;font-weight:700}
+.spyGap.up{color:#b73442}.spyGap.down{color:#245bb3}
+.spyMissing{color:#85480c}
+.spySummary{font-size:13px;line-height:1.55;color:#344b63;margin:11px 0 2px}
+.spySummary b{margin-right:4px}
+.plotModes{display:flex;background:#f0f3f6;border-radius:8px;padding:3px;color:#516479}
+.plotModes button{font-weight:600;padding:5px 10px;border-radius:6px}
+.plotModes [aria-pressed=true]{color:#007562;background:white;box-shadow:0 1px 3px #21355124}
+.spyLegend{display:flex;margin-left:auto;gap:14px;font-size:12px;font-weight:600}
+.spyLegend span{display:inline-flex;align-items:center;gap:5px}
+.spyLegend span:before{content:"";border-top:3px solid #007d69;width:18px}
+.spyLegend span+span:before{border-top:3px dashed #6155aa}
+.spyHint{font-size:12px;line-height:1.6;margin:0 0 10px;color:#526174}
+.spyPrint{max-width:650px;margin:16px auto;break-inside:avoid}
+.spyPrint svg{display:block;margin:6px 0;width:100%;height:auto}
+.spyCursor{position:absolute;top:30px;bottom:26px;border-left:1px dashed #62748a;pointer-events:none}
+.tip.spyTip{white-space:pre;line-height:1.5;top:30px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.flowTools{margin-top:14px;color:#526174;font-size:12px}
+.flowNote{font-size:13px;color:#526174;line-height:1.6}
+.flowNote b{color:#394e65;font-weight:620}
+.flowNote p,.flowEmpty p{margin:3px 0 0}
+.flowDaily{margin:7px 0 2px}
+.flowDaily summary{font-weight:600;color:#007562;cursor:pointer;padding:4px 0;font-size:13px}
+.flowDaily table{width:100%;font-size:13px;line-height:1.6;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:5px 0 10px}
+.flowDaily th,.flowDaily td{padding:6px 10px;text-align:right;border-bottom:1px solid #e5ecee;color:#465a6b}
+.flowDaily th:first-child{text-align:left}
+.flowDaily tbody th{font-weight:500}
+.flowDaily .flowBase>*{background:#edf2f6;font-weight:bold;color:#243a52}
+.flowEmpty{margin:20px 0;font-size:14px;color:#80501a}
+.flowDaily+.pending{margin-top:10px}
+.flowPrint{max-width:650px;margin:15px auto;break-inside:avoid}
+.flowPrint svg{display:block;width:100%;height:auto}
+@media(max-width:630px){
+ .flowSide{padding:11px 10px}.flowPair{gap:7px}
+ .flowLabel,.flowPrices,.flowDates,.flowNote{font-size:12px}
+ .flowSide strong{font-size:24px}.flowWait{font-size:16px}
+ .spyRows,.spySummary{font-size:12px}.spyRows .spyGap{font-size:14px}
+ .plotModes button{padding:4px 7px}.spyLegend{gap:10px}
+ .flowTools:has(.plotModes) .ranges{margin-left:auto}
+ .flowDaily td{white-space:nowrap}
+ .flowPrices{font-size:11.5px}
+ .flowDaily th,.flowDaily td{padding:6px 3px;font-size:12px}
+}
+@media(max-width:370px){
+ .flowDates .sameYear{display:none}
+ .flowPair{gap:5px}.flowSide{padding:10px 7px}.flowSide strong{font-size:21px}
+ .flowLabel::before{width:8px}.flowLabel{gap:4px}.flowPrices{font-size:11px}
+ .spyRows,.flowDaily tbody td{font-size:11px}.spyRows .spyGap{font-size:12px}
+ .flowTools:has(.plotModes) .ranges,.spyLegend{margin-left:0}
+ .flowDaily table{letter-spacing:-.04em}
+ .flowTools .ranges{margin-left:0}.flowTools{justify-content:space-between}
+}
+@media print{
+ .plotModes{display:none}
+ .flowSide{border:1px solid #dfe5e9;break-inside:avoid}
+ .flowDaily tr{break-inside:avoid}
+}

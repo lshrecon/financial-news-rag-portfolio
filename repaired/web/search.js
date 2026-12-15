@@ -1,10 +1,11 @@
 /* Portable, network-free search. The notebook runs separately in server mode.
-   News rows are [published ISO, title, description, URL]. Daily prices are
+   News rows are [published ISO, title, description, URL, original URL or true if same]. Daily prices are
    [NY trading date, adjusted close, close instant in UTC milliseconds]. */
 (() => {
   "use strict";
   if (!window.rateEvents) require("./rate_events.js");
   if (!window.historyStats) require("./history_stats.js");
+  if (!window.historyEvent) require("./history_event.js");
   if (!window.parseIntent) require("./query_intent.js");
   const MAX_HISTORY = 30;
   const {classify,compatible} = window.rateEvents;
@@ -12,6 +13,14 @@
   function eventType(doc) {
     if (!eventTypes.has(doc)) eventTypes.set(doc,classify(doc.title,doc.text));
     return eventTypes.get(doc);
+  }
+  // Article-specific cache: identical titles can have different leads.
+  const headlineEvents = new WeakMap();
+  function headlineEvent(doc,ticker) {
+    if (!headlineEvents.has(doc)) headlineEvents.set(doc,new Map());
+    const byTicker = headlineEvents.get(doc);
+    if (!byTicker.has(ticker)) byTicker.set(ticker,window.resolveHistoryEvent(doc.title,doc.text,ticker));
+    return byTicker.get(ticker);
   }
   const DAY = 86400000, HOUR = 3600000;
   const nyHour = new Intl.DateTimeFormat("en-US", {
@@ -52,6 +61,8 @@
     return known.filter(t => exact.has(t) || aliases[t].test(text));
   };
   window.articleTickers = links;
+  // Selection order follows the question. Search ranking keeps its existing ticker order.
+  window.orderedTickers = text => [...direct(text)].filter(t => known.includes(t));
   window.directTickers = text => {
     const exact = direct(text);
     return known.filter(t => exact.has(t));
@@ -63,6 +74,9 @@
   const codes = Object.fromEntries(known.map(t => [t, new RegExp("(?<![a-z0-9])"+t+"(?![a-z0-9])", "i")]));
   const clues = Object.fromEntries(Object.entries(rules).filter(([k]) => k !== "primary")
     .map(([k,v]) => [k, new RegExp(v, k === "otherProduct" ? "gi" : "i")]));
+  // Attribution only. Keep the existing candidate set and ranking stable.
+  window.codeMentioned = (ticker, text) => known.includes(ticker) &&
+    codes[ticker].test(ticker === "QQQ" ? text.replace(clues.otherProduct, " ") : text);
   function relevanceTier(ticker, title = "", text = "") {
     if (!known.includes(ticker)) return 4;
     if (ticker === "QQQ") {
@@ -215,13 +229,16 @@
   }
 
   function safeUrl(raw) {
-    if (!/^https?:\/\//i.test(raw)) return "";
+    if (typeof raw !== "string" || /[\s\x00-\x1f\x7f\\<>"\x60]/.test(raw)) return "";
+    const host = /^https?:\/\/([^/?#]+)/i.exec(raw);
+    if (!host || /[@%]/.test(host[1])) return "";
     try {
       const url = new URL(raw);
-      return url.username || url.password ? "" : url.href;
+      return url.username || url.password || url.port === "0" ? "" : url.href;
     } catch { return ""; }
   }
 
+  window.archiveURL = safeUrl;
   function article(date, time, title, text, link, tickers = links(text)) {
     const url = safeUrl(link);
     return {date, time, title, text, url, tickers, tokens:null,
@@ -262,8 +279,8 @@
   }
 
   // BM25 with positive IDF. Fit the document frequencies only on visible rows.
-  function rank(corpus, terms, limit, prefer = [], topics = []) {
-    if (!corpus.length || !terms.size) return [];
+  function rank(corpus, terms, limit, prefer = [], topics = [], includeUnmatched = false) {
+    if (!corpus.length || (!terms.size && !includeUnmatched)) return [];
     const frequency = new Map(), matches = [];
     let length = 0;
     for (const doc of corpus) {
@@ -276,7 +293,9 @@
         if (!counts.has(token)) frequency.set(token, (frequency.get(token) || 0) + 1);
         counts.set(token, (counts.get(token) || 0) + 1);
       }
-      if (counts) matches.push({doc, counts});
+      // A confirmed event may have a translated title without a single
+      // shared token. Rank it after lexical hits, never widen the event.
+      if (counts || includeUnmatched) matches.push({doc, counts:counts || new Map()});
     }
     const avg = length / corpus.length || 1;
     const idf = new Map();
@@ -308,8 +327,9 @@
     return out;
   }
 
-  function source(doc) {
-    return {title:doc.title, date:doc.date, url:doc.url, summary:doc.text.slice(0, 400)};
+  function source(doc, evidence) {
+    return {title:doc.title, date:doc.date, url:doc.url, summary:doc.text.slice(0, 400),
+      ...(evidence?.basis==="excerpt" ? {event_evidence:evidence.evidence} : {})};
   }
 
   function measure(prices, time, cutoff, horizon) {
@@ -327,20 +347,27 @@
       available_post_event_closes:available};
   }
 
-  function history(ticker, docs, events, prices, horizon, topics, reference) {
+  function matchesHeadline(doc,ticker,headline) {
+    // An incidental rate mention in a snippet should not override an
+    // explicit matching headline. The primary's rate classifier is unchanged.
+    return headlineEvent(doc,ticker)?.id === headline.id && !classify(doc.title,doc.title);
+  }
+  function history(ticker, docs, events, prices, horizon, topics, reference, headline) {
     if (reference && !compatible(reference,reference)) return [];
     const eventTime = events[0].time;
     const prior = docs.filter(d => d.time <= eventTime - 30 * DAY &&
       d.tickers.includes(ticker) && matchesTopic(d.text, topics) &&
-      (!reference || compatible(reference,eventType(d))));
+      (!reference || compatible(reference,eventType(d))) &&
+      (!headline || matchesHeadline(d,ticker,headline)));
     const terms = new Set(events.flatMap(d => tokensOf(d).filter(t => !t.startsWith("@"))));
     const groups = new Map();
-    for (const {doc} of rank(prior, terms, prior.length)) {
+    const pastSource = doc => source(doc,headline && headlineEvent(doc,ticker));
+    for (const {doc} of rank(prior, terms, prior.length, [], [], !!headline)) {
       const row = measure(prices, doc.time, eventTime, horizon);
       if (row.status !== "complete") continue;
       const key = row.start_date + "/" + row.end_date;
       if (groups.has(key)) {
-        groups.get(key).sources.push(source(doc));
+        groups.get(key).sources.push(pastSource(doc));
         continue;
       }
       // Price returns cover (start, end]. Two windows can share one boundary
@@ -348,7 +375,7 @@
       const overlaps = [...groups.values()].some(other =>
         row.start_date < other.end_date && other.start_date < row.end_date);
       if (overlaps) continue;
-      groups.set(key, {...row, event_class:reference ? eventType(doc) : null, sources:[source(doc)]});
+      groups.set(key, {...row, event_class:reference ? eventType(doc) : null, sources:[pastSource(doc)]});
       if (groups.size === MAX_HISTORY) break;
     }
     return [...groups.values()].sort((a,b) => b.end_date.localeCompare(a.end_date));
@@ -374,15 +401,24 @@
       Number.isFinite(p[2]) && p[2] <= cutoff).sort((a,b) => a[2] - b[2]);
     const current = measure(prices, events[0].time, cutoff, horizon);
     const reference = eventType(events[0]);
-    const selected = reference ? events.filter((doc,i) => i === 0 || compatible(reference,eventType(doc))) : events;
-    const rows = history(ticker, docs, selected, prices, horizon, topics, reference);
-    const spy = {SPY:allPrices.SPY?.filter(p=>p[2]<=events[0].time)};
-    for (const row of rows) {
-      const pair = window.historyStats.compareSpy(spy,{ticker,...row});
-      row.spy_pct = pair?.spyPct ?? null;
-      row.excess_pp = pair?.excessPp ?? null;
+    const headline = reference ? null : headlineEvent(events[0],ticker);
+    // Do not let an unrelated story syndicated at the same instant change the query.
+    const selected = events.filter((doc,i) => i === 0 || (reference ?
+      compatible(reference,eventType(doc)) :
+      headline ? matchesHeadline(doc,ticker,headline) : !eventType(doc) && !headlineEvent(doc,ticker)));
+    const rows = history(ticker, docs, selected, prices, horizon, topics, reference, headline);
+    if (rows.length) {
+      const observed = {[ticker]:allPrices[ticker].filter(p=>p[2]<=events[0].time),
+        SPY:allPrices.SPY?.filter(p=>p[2]<=events[0].time)};
+      for (const row of rows) {
+        const pair = window.historyStats.compareSpy(observed,{ticker,...row},horizon);
+        row.spy_pct = pair?.spyPct ?? null;
+        row.excess_pp = pair?.excessPp ?? null;
+      }
     }
-    return {ticker, ...current, event_at:events[0].date, event_sources:selected.map(source), event_class:reference,
+    const sources=selected.map(doc=>source(doc,headline && headlineEvent(doc,ticker)));
+    return {ticker, ...current, event_at:events[0].date, event_sources:sources, event_class:reference,
+      history_event:headline,
       historical_evidence:rows, historical_stats:window.historyStats.summarize(rows)};
   }
 
@@ -391,7 +427,7 @@
     const {until, cutoff, horizon, since} = bounds(params);
     const time = Date.parse(hit.date);
     if (!Number.isFinite(time) || time < since || time > until || !Array.isArray(data.prices[ticker])) return null;
-    const title = String(hit.title || "").trim();
+    const title = hit._missing_title ? "" : String(hit.title || "").trim();
     const body = String(hit.text || "").trim();
     const text = body.startsWith(title) ? body : (title + "\n\n" + body).trim();
     const tickers = Array.isArray(hit.tickers) ? hit.tickers : links(text);

@@ -6,6 +6,7 @@ import csv
 import json
 import math
 from data_paths import DEMO, get_analysis_dir
+from source_evidence import safe_article_url
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / "web"
@@ -27,10 +28,13 @@ def snapshot(folder=None):
         stamp = datetime.fromisoformat(row["published_at_utc"])
         if stamp.tzinfo is None:
             raise ValueError("뉴스에 발행 시간대가 없습니다.")
-        url = (row["naver_link"].strip() or row["original_link"].strip())
+        original = safe_article_url(row.get("original_link"))
+        url = safe_article_url(row.get("naver_link")) or original
+        # Field 5 records the original URL without repeating a long, identical address.
+        # Keep the first four fields (including the ranking/deduplication URL) intact.
         articles.append([row["published_at_utc"], row["title"].strip(), row["description"].strip(),
-                         url if url.startswith(("https://", "http://")) else ""])
-    articles.sort()
+                         url or "", True if original and original == url else original])
+    articles.sort(key=lambda row: row[:4])
     ny = ZoneInfo("America/New_York")
     prices = {}
     for row in read_csv(folder / "price_long_3y.csv"):
@@ -59,12 +63,21 @@ def build(folder=None, output=OUTPUT):
     if output.resolve() == (DEMO.parent / "etf-lens.html").resolve() and folder != DEMO:
         raise ValueError("공개 HTML은 demo/build.py로만 생성하세요.")
     text = (ASSETS / "index.html").read_text(encoding="utf8")
-    for placeholder, filename in [("/* STYLE */", "style.css"), ("/* RATE_EVENTS */", "rate_events.js"),
+    for placeholder, filename in [("/* STYLE */", "style.css"), ("/* ALIGNED_STYLE */", "aligned.css"),
+                                  ("/* FLOW_STYLE */", "event_flow.css"), ("/* EVENT_FLOW */", "event_flow.js"),
+                                  ("/* FLOW_PLOT */", "flow_plot.js"),
+                                  ("/* BENCHMARK_PLOT */", "benchmark_plot.js"),
+                                  ("/* EXCESS_STYLE */", "excess_history.css"),
+                                  ("/* EXCESS_HISTORY */", "excess_history.js"),
+                                  ("/* RATE_EVENTS */", "rate_events.js"),
+                                  ("/* HISTORY_EVENT */", "history_event.js"),
                                   ("/* HISTORY_STATS */", "history_stats.js"), ("/* QUERY_INTENT */", "query_intent.js"),
                                   ("/* SEARCH */", "search.js"),
-                                  ("/* INSIGHTS */", "insights.js"), ("/* APP */", "ui.js")]:
+                                  ("/* INSIGHTS */", "insights.js"), ("/* EVIDENCE */", "evidence.js"),
+                                  ("/* ALIGNED */", "aligned.js"), ("/* APP */", "ui.js")]:
         asset = (ASSETS / filename).read_text(encoding="utf8")
         embedded = {"search.js": ("ticker_rules", "relevance_rules", "word_rules"),
+                    "history_event.js": ("history_event_rules",),
                     "query_intent.js": ("intent_rules",), "rate_events.js": ("rate_rules",)}
         if filename == "query_intent.js":
             tickers = json.loads((ASSETS / "ticker_rules.json").read_text(encoding="utf8"))

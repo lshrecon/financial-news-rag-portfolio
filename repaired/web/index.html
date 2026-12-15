@@ -7,6 +7,9 @@
 <title>ETF Lens · 뉴스와 가격 분석</title>
 <link rel="icon" href="data:,">
 <style>/* STYLE */</style>
+<style id="alignedStyle">/* ALIGNED_STYLE */</style>
+<style id="flowStyle">/* FLOW_STYLE */</style>
+<style id="excessStyle">/* EXCESS_STYLE */</style>
 </head>
 <body>
 <header class="topbar">
@@ -30,7 +33,7 @@
  <form id="search" class="search card">
   <div class="entry">
    <label class="magnify" data-icon="search" for="query" aria-label="질문 또는 검색어"></label>
-   <input id="query" type="search" maxlength="240" aria-label="분석할 뉴스 키워드와 ETF" aria-describedby="intent" placeholder="최근 한 달 QQQ 뉴스 이후 5거래일 수익률은?" autocomplete="off" required>
+    <input id="query" type="search" maxlength="240" aria-label="분석할 뉴스 키워드와 ETF" aria-describedby="intent" placeholder="최근 한 달 QQQ 뉴스 전후 5거래일 수익률은?" autocomplete="off" required>
    <button id="clear" class="square" title="입력 지우기" type="button" aria-label="입력 지우기" data-icon="close"></button>
    <button type="submit" class="primary" id="go">분석하기<span data-icon="arrow"></span></button>
   </div>
@@ -40,7 +43,7 @@
    <span class="rule"></span>
    <div class="period"><span>뉴스 범위</span><div class="switch" id="scope" role="group" aria-label="뉴스 검색 기간"></div></div>
    <span class="rule"></span>
-   <div class="period"><span>기사 이후</span><div class="switch" id="horizon" role="group" aria-label="기사 이후 거래일 수"></div></div>
+   <div class="period"><span>기사 전후 각</span><div class="switch" id="horizon" role="group" aria-label="기사 전후 각 거래일 수"></div></div>
    <div class="grow"></div>
    <button type="button" id="options" class="nav" data-icon="settings">분석 설정</button>
   </div>
@@ -71,9 +74,16 @@
 <script type="application/json" id="archive"><!-- DATA --></script>
 <script>/* RATE_EVENTS */</script>
 <script>/* HISTORY_STATS */</script>
+<script>/* HISTORY_EVENT */</script>
 <script>/* QUERY_INTENT */</script>
 <script>/* SEARCH */</script>
 <script>/* INSIGHTS */</script>
+<script>/* EVIDENCE */</script>
+<script>/* ALIGNED */</script>
+<script>/* EVENT_FLOW */</script>
+<script>/* FLOW_PLOT */</script>
+<script>/* BENCHMARK_PLOT */</script>
+<script>/* EXCESS_HISTORY */</script>
 <script>/* APP */</script>
 </body>
 </html>
